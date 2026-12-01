@@ -835,7 +835,8 @@ function isRowAutoHidden(c) {
 
 /* ---- Approved-only columns for non-admin user login ----
    Shown only when status is "approved" for non-admin users.
-   project_name and project_location are intentionally excluded so they show for all user & admin. */
+   project_name stays visible for all user & admin across all statuses.
+   admin sees all columns for all statuses. */
 const APPROVED_ONLY_USER_COLS = new Set([
   "contact",
   "phone",
@@ -843,6 +844,7 @@ const APPROVED_ONLY_USER_COLS = new Set([
   "client_location",
   "client_address",
   "project_id",
+  "project_location",
   "project_address",
   "builder_name",
   "architect",
@@ -1306,7 +1308,7 @@ function getFilteredClients() {
         c.main_door_qty, c.bedroom_door_qty, c.toilet_door_qty,
         c.bottom_rate,
         c.project_name,
-        c.project_location,
+        getVisibleColumnValue(c, "project_location", ""),
         getVisibleColumnValue(c, "project_address", ""),
         c.client_name,
         getVisibleColumnValue(c, "client_location", ""),
@@ -1741,7 +1743,7 @@ function renderClients(allClients) {
     const clientAddrVal = getVisibleColumnValue(c, "client_address", "");
     const projectIdVal = getVisibleColumnValue(c, "project_id", "");
     const projectNameVal = c.project_name || ""; // Always shown for both user & admin
-    const projectLocVal = c.project_location || ""; // Always shown for both user & admin
+    const projectLocVal = getVisibleColumnValue(c, "project_location", ""); // Approved-only for user; all statuses for admin
     const projectAddrVal = getVisibleColumnValue(c, "project_address", "");
     const builderVal = getVisibleColumnValue(c, "builder_name", "");
     const architectVal = getVisibleColumnValue(c, "architect", "");
@@ -2064,7 +2066,7 @@ exportExcelBtn.addEventListener("click", () => {
     "Client Address": getVisibleColumnValue(c, "client_address", ""),
     "Project ID": getVisibleColumnValue(c, "project_id", ""),
     "Project Name": c.project_name || "",
-    "Project Location": c.project_location || "",
+    "Project Location": getVisibleColumnValue(c, "project_location", ""),
     "Project Address": getVisibleColumnValue(c, "project_address", ""),
     "Builder Name": getVisibleColumnValue(c, "builder_name", ""),
     "Architect": getVisibleColumnValue(c, "architect", ""),
