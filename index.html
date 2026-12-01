@@ -40,8 +40,8 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 .modal-card h3 { color: #3a2a1e; font-size: 18px; margin-bottom: 6px; }
 .modal-card p.modal-sub { color: #777; font-size: 13px; margin-bottom: 16px; }
 .modal-card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #52321c; margin-bottom: 12px; }
-.modal-card input { width: 100%; padding: 11px 12px; border: 1px solid #d0c8c0; border-radius: 8px; font-size: 14px; background: #fdfbf9; }
-.modal-card input:focus { outline: none; border-color: #6b4226; background: #fff; }
+.modal-card input, .modal-card select { width: 100%; padding: 11px 12px; border: 1px solid #d0c8c0; border-radius: 8px; font-size: 14px; background: #fdfbf9; }
+.modal-card input:focus, .modal-card select:focus { outline: none; border-color: #6b4226; background: #fff; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
 .modal-btn-cancel { background: #ede4da; color: #52321c; border: none; padding: 10px 18px; border-radius: 7px; font-weight: 700; font-size: 13px; cursor: pointer; }
 .modal-btn-save { background: #6b4226; color: #fff; border: none; padding: 10px 20px; border-radius: 7px; font-weight: 700; font-size: 13px; cursor: pointer; }
@@ -131,6 +131,7 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 .email-btn { background: #1a73e8; color: #fff; }
 .approve-btn { background: #2d8e47; color: #fff; }
 .not-approve-btn { background: #ff9800; color: #fff; }
+.reassign-btn { background: #6f42c1; color: #fff; }
 .copy-btn { background: #6f42c1; color: #fff; }
 .approved-label { display: inline-block; background: #a5d6a7; color: #1b5e20; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; border: 1px solid #81c784; }
 .not-approved-label { display: inline-block; background: #ffcc80; color: #e65100; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; border: 1px solid #ffb74d; }
@@ -216,7 +217,6 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
   <nav class="tabs">
     <button class="tab-btn active" data-tab="dashboard">📈 Dashboard</button>
     <button class="tab-btn" data-tab="clients">👥 Clients</button>
-    <!-- Add / Edit Client tab is admin-only; hidden via JS if not admin -->
     <button class="tab-btn" data-tab="addClient" id="addClientTabBtn" style="display:none;">➕ Add / Edit Client</button>
     <button class="tab-btn" data-tab="manageStages">⚙️ Manage Stages</button>
   </nav>
@@ -372,7 +372,6 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
         </label>
       </div>
 
-      <!-- ADMIN-ONLY: Owner (Assigned To) -->
       <div class="form-row" id="ownerRow" style="display:none;">
         <label>Owner (Assigned To)
           <select id="assignedToSelect"></select>
@@ -458,6 +457,22 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
   </div>
 </div>
 
+<!-- REASSIGN MODAL (admin only) -->
+<div id="reassignModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reassignTitle">
+  <div class="modal-card">
+    <h3 id="reassignTitle">↪ Reassign Client</h3>
+    <p class="modal-sub">Pick a new owner. This will remove the "Not Approved" status and make the client visible to the new owner.</p>
+    <label>New Owner
+      <select id="reassignOwnerSelect"></select>
+    </label>
+    <p id="reassignError" class="error"></p>
+    <div class="modal-actions">
+      <button type="button" id="cancelReassignBtn" class="modal-btn-cancel">Cancel</button>
+      <button type="button" id="confirmReassignBtn" class="modal-btn-save">Reassign</button>
+    </div>
+  </div>
+</div>
+
 <div id="toastContainer"></div>
 
 <script>
@@ -477,11 +492,13 @@ let deadStages = new Set();
 let currentClients = [];
 let currentUser = null;
 let currentRole = "salesperson";
-let knownUsers = [];   // list of {email, role} used for the Owner dropdown
+let knownUsers = [];
 
 let activeFilters = {};
 let globalSearchTerm = "";
 let openFilterCol = null;
+
+let reassignClientId = null;
 
 const FALLBACK_WA_TPL =
 `*Greetings from SRM Doors!*
@@ -538,6 +555,12 @@ const savePasswordBtn = document.getElementById("savePasswordBtn");
 const addClientTabBtn = document.getElementById("addClientTabBtn");
 const ownerRow = document.getElementById("ownerRow");
 const assignedToSelect = document.getElementById("assignedToSelect");
+
+const reassignModal = document.getElementById("reassignModal");
+const reassignOwnerSelect = document.getElementById("reassignOwnerSelect");
+const reassignError = document.getElementById("reassignError");
+const cancelReassignBtn = document.getElementById("cancelReassignBtn");
+const confirmReassignBtn = document.getElementById("confirmReassignBtn");
 
 /* ============ UTILITIES ============ */
 function toast(msg, type = "info", duration = 3000) {
@@ -612,21 +635,19 @@ function isHiddenForCurrentUser(c) {
   return getHiddenForList(c).includes(email);
 }
 
-/* ---- Known users (for Owner dropdown, admin only) ---- */
+/* ---- Known users (for Owner dropdown + Reassign modal, admin only) ---- */
 async function loadKnownUsers() {
   const { data, error } = await supabaseClient
     .from("profiles")
     .select("email, role")
     .order("email", { ascending: true });
   if (error) {
-    // Fallback: at least include the admin email so the dropdown isn't empty
     knownUsers = [{ email: ADMIN_EMAIL, role: "admin" }];
     return;
   }
   const rows = (data || [])
     .map(r => ({ email: (r.email || "").trim().toLowerCase(), role: r.role || "salesperson" }))
     .filter(r => r.email);
-  // Ensure admin email is always available
   if (!rows.some(r => r.email === ADMIN_EMAIL.toLowerCase())) {
     rows.unshift({ email: ADMIN_EMAIL, role: "admin" });
   }
@@ -645,6 +666,20 @@ function populateOwnerDropdown(selectedEmail) {
     return `<option value="${escapeHtml(u.email)}" ${sel}>${escapeHtml(label)}</option>`;
   }).join("");
   assignedToSelect.innerHTML = opts;
+}
+
+function populateReassignDropdown(selectedEmail) {
+  if (!knownUsers.length) {
+    reassignOwnerSelect.innerHTML = `<option value="">— no users found —</option>`;
+    return;
+  }
+  const current = (selectedEmail || "").trim().toLowerCase();
+  const opts = knownUsers.map(u => {
+    const sel = u.email === current ? "selected" : "";
+    const label = u.role === "admin" ? `${u.email} (admin)` : u.email;
+    return `<option value="${escapeHtml(u.email)}" ${sel}>${escapeHtml(label)}</option>`;
+  }).join("");
+  reassignOwnerSelect.innerHTML = opts;
 }
 
 /* ============ MAP LINK HELPERS ============ */
@@ -734,6 +769,7 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
   await supabaseClient.auth.signOut();
   currentUser = null;
   changePasswordModal.classList.remove("open");
+  reassignModal.classList.remove("open");
   appScreen.classList.remove("active");
   loginScreen.classList.add("active");
   toast("Logged out", "info");
@@ -825,9 +861,7 @@ async function showApp(user) {
   currentRole = profile?.role || "salesperson";
   document.getElementById("userRole").textContent = isAdminUser() ? "ADMIN" : currentRole;
 
-  // Show the Add/Edit tab only for admin
   addClientTabBtn.style.display = isAdminUser() ? "inline-block" : "none";
-  // Owner row in the form is admin-only
   ownerRow.style.display = isAdminUser() ? "grid" : "none";
 
   syncFormDeleteButtonVisibility();
@@ -848,7 +882,6 @@ async function showApp(user) {
 /* ============ TABS ============ */
 document.querySelectorAll(".tab-btn").forEach(btn => {
   btn.addEventListener("click", () => {
-    // Block non-admin from opening Add/Edit via programmatic click too
     if (btn.dataset.tab === "addClient" && !isAdminUser()) {
       toast("Only admin can add or edit clients", "error");
       return;
@@ -1126,10 +1159,6 @@ function renderClients(allClients) {
 
     const rowClass = approved ? "approved-row" : (notApproved ? "not-approved-row" : "");
 
-    // Button logic:
-    // - Approve / Not Approved: only when not approved (all users)
-    // - Edit / Copy / Delete: ADMIN ONLY
-    // - Email / WA: everyone (subject to existing checks)
     tbody.insertAdjacentHTML("beforeend", `
       <tr class="${rowClass}">
         <td>${fmtDate(c.created_at)}</td>
@@ -1164,6 +1193,7 @@ function renderClients(allClients) {
         <td class="action-cell">
           ${!approved ? `<button class="approve-btn" data-id="${c.id}">✅ Approve</button>` : ``}
           ${!approved ? `<button class="not-approve-btn" data-id="${c.id}">🚫 Not Approved</button>` : ``}
+          ${admin && notApproved ? `<button class="reassign-btn" data-id="${c.id}">↪ Reassign</button>` : ``}
           ${admin ? `<button class="copy-btn" data-id="${c.id}">📋 Copy</button>` : ""}
           ${admin ? `<button class="edit-btn" data-id="${c.id}">✏ Edit</button>` : ""}
           ${admin ? `<button class="delete-btn" data-id="${c.id}">🗑 Delete</button>` : ""}
@@ -1176,6 +1206,7 @@ function renderClients(allClients) {
 
   tbody.querySelectorAll(".approve-btn").forEach(b => b.addEventListener("click", () => approveClient(b.dataset.id)));
   tbody.querySelectorAll(".not-approve-btn").forEach(b => b.addEventListener("click", () => notApproveClient(b.dataset.id)));
+  tbody.querySelectorAll(".reassign-btn").forEach(b => b.addEventListener("click", () => openReassignModal(b.dataset.id)));
   tbody.querySelectorAll(".copy-btn").forEach(b => b.addEventListener("click", () => copyClientToUser(b.dataset.id)));
   tbody.querySelectorAll(".edit-btn").forEach(b => b.addEventListener("click", () => loadForEdit(b.dataset.id)));
   tbody.querySelectorAll(".delete-btn").forEach(b => b.addEventListener("click", () => deleteClient(b.dataset.id)));
@@ -1242,6 +1273,91 @@ async function notApproveClient(id) {
   toast("Client marked Not Approved — hidden from your view.", "success");
   await refreshAll();
 }
+
+/* ============ REASSIGN (ADMIN ONLY) ============ */
+function openReassignModal(id) {
+  if (!isAdminUser()) {
+    toast("Only admin can reassign clients", "error");
+    return;
+  }
+  const c = currentClients.find(x => x.id === id);
+  if (!c) return;
+
+  // Only allow reassign when the client is actually in "Not Approved" state
+  const notApproved = !c.approved && getHiddenForList(c).length > 0;
+  if (!notApproved) {
+    toast("Only clients marked Not Approved can be reassigned", "info");
+    return;
+  }
+
+  reassignClientId = id;
+  reassignError.textContent = "";
+  // Default selection: admin's own email (so they must actively pick someone else)
+  populateReassignDropdown(currentUser.email);
+  reassignModal.classList.add("open");
+}
+
+function closeReassignModal() {
+  reassignModal.classList.remove("open");
+  reassignError.textContent = "";
+  reassignClientId = null;
+}
+
+cancelReassignBtn.addEventListener("click", closeReassignModal);
+reassignModal.addEventListener("click", (e) => {
+  if (e.target === reassignModal) closeReassignModal();
+});
+
+confirmReassignBtn.addEventListener("click", async () => {
+  if (!isAdminUser()) { toast("Only admin can reassign clients", "error"); return; }
+  if (!reassignClientId) { closeReassignModal(); return; }
+
+  const newOwner = (reassignOwnerSelect.value || "").trim().toLowerCase();
+  if (!newOwner) {
+    reassignError.textContent = "Please choose a new owner.";
+    return;
+  }
+
+  const c = currentClients.find(x => x.id === reassignClientId);
+  if (!c) { closeReassignModal(); return; }
+
+  // Append audit entry
+  const prevLog = parseRemarkLog(c.remark_log);
+  const nextLog = prevLog.slice();
+  const oldOwner = c.assigned_to || "(none)";
+  const oldHidden = getHiddenForList(c);
+  nextLog.push({
+    text: `Admin reassigned from ${oldOwner} to ${newOwner}. Not-Approved list cleared (${oldHidden.length} user(s) previously hidden).`,
+    by: currentUser?.email || "admin",
+    at: new Date().toISOString()
+  });
+
+  confirmReassignBtn.disabled = true;
+  confirmReassignBtn.textContent = "Reassigning…";
+
+  const { error } = await supabaseClient
+    .from("clients")
+    .update({
+      assigned_to: newOwner,
+      hidden_for: [],          // clear Not-Approved list so the new owner can see it
+      remark_log: nextLog,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", reassignClientId);
+
+  confirmReassignBtn.disabled = false;
+  confirmReassignBtn.textContent = "Reassign";
+
+  if (error) {
+    reassignError.textContent = error.message;
+    toast("Reassign failed: " + error.message, "error");
+    return;
+  }
+
+  closeReassignModal();
+  toast(`Reassigned to ${newOwner} — Not-Approved cleared`, "success");
+  await refreshAll();
+});
 
 /* ============ COPY (ADMIN ONLY) ============ */
 async function copyClientToUser(id) {
@@ -1438,7 +1554,6 @@ clientForm.addEventListener("submit", async (e) => {
     });
   }
 
-  // Admin can pick the owner; if empty, keep the existing owner (edit) or default to current user (new)
   const ownerFromForm = (assignedToSelect.value || "").trim().toLowerCase();
   let resolvedOwner;
   if (isAdminUser() && ownerFromForm) {
@@ -1477,7 +1592,6 @@ clientForm.addEventListener("submit", async (e) => {
     updated_at: new Date().toISOString()
   };
 
-  // If the owner is being changed by admin, log it
   if (existing && resolvedOwner && (existing.assigned_to || "").trim().toLowerCase() !== resolvedOwner) {
     nextLog.push({
       text: `Owner changed: ${existing.assigned_to || "(none)"} → ${resolvedOwner}`,
@@ -1548,7 +1662,6 @@ function loadForEdit(id) {
   renderFormRemarkLog(parseRemarkLog(c.remark_log));
   syncFormDeleteButtonVisibility();
 
-  // Populate & show Owner dropdown (admin only)
   ownerRow.style.display = isAdminUser() ? "grid" : "none";
   if (isAdminUser()) {
     populateOwnerDropdown(c.assigned_to || currentUser.email);
@@ -1582,7 +1695,6 @@ function resetForm() {
   renderFormRemarkLog([]);
   syncFormDeleteButtonVisibility();
 
-  // Owner dropdown visibility + default for admin
   ownerRow.style.display = isAdminUser() ? "grid" : "none";
   if (isAdminUser()) {
     populateOwnerDropdown(currentUser.email);
