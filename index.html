@@ -7,9 +7,15 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
+input, textarea, select { -webkit-user-select: text; -moz-user-select: text; -ms-user-select: text; user-select: text; }
 body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; color: #2b2320; min-height: 100vh; }
+body.print-blocked { display: none !important; }
 .screen { display: none; } .screen.active { display: block; }
+
+@media print {
+  body { display: none !important; }
+}
 
 #loginScreen { display: none; min-height: 100vh; align-items: center; justify-content: center; background: linear-gradient(135deg, #6b4226, #a67c52); }
 #loginScreen.active { display: flex; }
@@ -73,7 +79,8 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 .clients-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
 .clients-header h2 { margin: 0; }
 .export-btn { background: #2d8e47; color: #fff; border: none; padding: 11px 20px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
-.export-btn:hover { background: #247239; }
+.export-btn:hover:not(:disabled) { background: #247239; }
+.export-btn:disabled { background: #9e958e; color: #f5f3f0; cursor: not-allowed; opacity: 0.85; }
 
 .clients-toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; background: #fff; padding: 12px 14px; border-radius: 10px; box-shadow: 0 2px 8px rgba(107,66,38,.06); }
 .search-input { flex: 1; min-width: 220px; padding: 10px 14px; border: 1px solid #d0c8c0; border-radius: 8px; font-size: 14px; background: #fdfbf9; }
@@ -306,7 +313,7 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
   <section id="tab-clients" class="tab-panel">
     <div class="clients-header">
       <h2>👥 SRM Doors — Clients</h2>
-      <button id="exportExcelBtn" class="export-btn">📥 Download Excel</button>
+      <button id="exportExcelBtn" class="export-btn" disabled title="Resolve all Pending rows before downloading Excel">📥 Download Excel (Pending Present)</button>
     </div>
     <div class="clients-toolbar">
       <input id="globalSearch" class="search-input" type="text" placeholder="🔍 Search all columns…" />
@@ -551,6 +558,86 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 <div id="toastContainer"></div>
 
 <script>
+/* ============ UI DETERRENCE (RIGHT-CLICK, COPY, PRINT SCREEN, DEVTOOLS/VIEW-SOURCE KEYS) ============ */
+(function installUiRestrictions() {
+  let lastRestrictionToastAt = 0;
+  function notifyRestricted(msg) {
+    const now = Date.now();
+    if (now - lastRestrictionToastAt > 1800) {
+      lastRestrictionToastAt = now;
+      if (typeof toast === "function") toast(msg, "error", 2200);
+    }
+  }
+
+  document.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    notifyRestricted("Right-click is disabled");
+  }, true);
+
+  ["copy", "cut", "selectstart"].forEach((evtName) => {
+    document.addEventListener(evtName, (e) => {
+      const target = e.target;
+      const isEditable = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
+      if (evtName === "selectstart" && isEditable) return;
+      e.preventDefault();
+      if (evtName === "copy" || evtName === "cut") {
+        notifyRestricted("Copying is disabled");
+      }
+    }, true);
+  });
+
+  window.addEventListener("keydown", (e) => {
+    const key = (e.key || "").toLowerCase();
+    const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+    if (e.key === "PrintScreen" || key === "printscreen") {
+      e.preventDefault();
+      document.body.classList.add("print-blocked");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText("").catch(() => {});
+      }
+      setTimeout(() => document.body.classList.remove("print-blocked"), 1200);
+      notifyRestricted("Print Screen is restricted");
+      return;
+    }
+
+    if (ctrlOrMeta && key === "p") {
+      e.preventDefault();
+      notifyRestricted("Printing is disabled");
+      return;
+    }
+
+    if (ctrlOrMeta && (key === "u" || key === "c" || key === "x" || key === "a" || key === "s")) {
+      if (key === "u" || key === "s") {
+        e.preventDefault();
+        notifyRestricted("Shortcut disabled");
+        return;
+      }
+      const active = document.activeElement;
+      const inField = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
+      if (!inField) {
+        e.preventDefault();
+        notifyRestricted("Shortcut disabled");
+        return;
+      }
+    }
+
+    if (
+      e.key === "F12" ||
+      (ctrlOrMeta && e.shiftKey && (key === "i" || key === "j" || key === "c" || key === "k"))
+    ) {
+      e.preventDefault();
+      notifyRestricted("Developer tools shortcut is disabled");
+    }
+  }, true);
+
+  window.addEventListener("keyup", (e) => {
+    if (e.key === "PrintScreen" || (e.key || "").toLowerCase() === "printscreen") {
+      document.body.classList.remove("print-blocked");
+    }
+  }, true);
+})();
+
 /* ============ CONFIG ============ */
 const SUPABASE_URL = "https://wahxxiwtutjwxtedcedb.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable__S08Yx-z66ewIrpwSx7w5Q_9kk94BFK";
@@ -625,6 +712,7 @@ const searchInput = document.getElementById("globalSearch");
 const showNoResponseToggle = document.getElementById("showNoResponseToggle");
 const resultCountEl = document.getElementById("resultCount");
 const theadRow = document.getElementById("clientsTheadRow");
+const exportExcelBtn = document.getElementById("exportExcelBtn");
 const changePasswordModal = document.getElementById("changePasswordModal");
 const changePasswordForm = document.getElementById("changePasswordForm");
 const currentPasswordInput = document.getElementById("currentPasswordInput");
@@ -742,6 +830,26 @@ function getRowStatusLabel(c) {
 
 function isRowAutoHidden(c) {
   return getRowStatusKey(c) === "no_response";
+}
+
+function syncExportExcelState(rows) {
+  const list = Array.isArray(rows) ? rows : getFilteredClients();
+  const pendingCount = list.filter(c => getRowStatusKey(c) === "pending").length;
+  if (list.length === 0) {
+    exportExcelBtn.disabled = true;
+    exportExcelBtn.textContent = "📥 Download Excel (No Rows)";
+    exportExcelBtn.title = "No rows available to export";
+    return;
+  }
+  if (pendingCount > 0) {
+    exportExcelBtn.disabled = true;
+    exportExcelBtn.textContent = `📥 Download Excel (${pendingCount} Pending)`;
+    exportExcelBtn.title = `Cannot download Excel while ${pendingCount} row(s) have Pending status`;
+  } else {
+    exportExcelBtn.disabled = false;
+    exportExcelBtn.textContent = "📥 Download Excel";
+    exportExcelBtn.title = "Download filtered clients to Excel";
+  }
 }
 
 /* ---- Bottom Rate Edit Quota & Request State ---- */
@@ -1551,6 +1659,7 @@ function renderStatusBadge(c) {
 
 function renderClients(allClients) {
   const clients = getFilteredClients();
+  syncExportExcelState(clients);
   const tbody = document.querySelector("#clientsTable tbody");
   tbody.innerHTML = "";
 
@@ -1864,9 +1973,15 @@ async function copyClientToUser(id) {
 }
 
 /* ============ EXPORT EXCEL ============ */
-document.getElementById("exportExcelBtn").addEventListener("click", () => {
+exportExcelBtn.addEventListener("click", () => {
   const filtered = getFilteredClients();
   if (filtered.length === 0) { toast("No clients to export", "error"); return; }
+  const pendingCount = filtered.filter(c => getRowStatusKey(c) === "pending").length;
+  if (pendingCount > 0) {
+    syncExportExcelState(filtered);
+    toast(`Download blocked: ${pendingCount} row(s) still have Pending status`, "error");
+    return;
+  }
   const rows = filtered.map(c => ({
     "Date Added": fmtDate(c.created_at),
     "Stage": c.done_stage || "",
