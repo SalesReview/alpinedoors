@@ -84,7 +84,7 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 .result-count { font-size: 13px; color: #6b5d52; font-weight: 600; }
 
 .table-wrap { overflow-x: auto; overflow-y: visible; background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 2px 14px rgba(107,66,38,.08); }
-#clientsTable { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 2920px; }
+#clientsTable { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 2960px; }
 #clientsTable td { padding: 8px 9px; border-bottom: 1px solid #ede4da; text-align: left; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 #clientsTable th { padding: 10px 9px; border-bottom: 1px solid #ede4da; text-align: left; white-space: nowrap; background: #f3ece4; font-weight: 700; color: #52321c; position: sticky; top: 0; user-select: none; overflow: visible; z-index: 20; }
 #clientsTable tbody tr:hover { background: #faf6f1; }
@@ -133,6 +133,16 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 .remark-log-scroll::-webkit-scrollbar-thumb:hover {
   background: #8c6a4a;
 }
+
+/* Inline Remark cell (user & admin) */
+.remark-cell { overflow: visible !important; max-width: none !important; min-width: 210px; }
+.remark-inline-wrap { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; }
+.remark-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 155px; color: #2b2320; }
+.remark-input { width: 150px; padding: 5px 8px; border: 1px solid #6b4226; border-radius: 5px; font-size: 12px; background: #fff; }
+.remark-mini-btn { padding: 4px 7px; border: none; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.remark-edit-btn { background: #6b4226; color: #fff; }
+.remark-save-btn { background: #2d8e47; color: #fff; }
+.remark-cancel-btn { background: #ede4da; color: #52321c; }
 
 /* Inline Bottom Rate cell */
 .rate-cell { overflow: visible !important; max-width: none !important; }
@@ -567,6 +577,7 @@ let openFilterCol = null;
 
 let reassignClientId = null;
 let editingRateRowId = null;
+let editingRemarkRowId = null;
 
 const FALLBACK_WA_TPL =
 `*Greetings from SRM Doors!*
@@ -890,6 +901,7 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
   await supabaseClient.auth.signOut();
   currentUser = null;
   editingRateRowId = null;
+  editingRemarkRowId = null;
   changePasswordModal.classList.remove("open");
   reassignModal.classList.remove("open");
   appScreen.classList.remove("active");
@@ -1254,6 +1266,87 @@ window.addEventListener("scroll", () => {
   if (openFilterCol) closeAllFilterPopups();
 }, true);
 
+/* ============ INLINE REMARK: EDIT / SAVE / CANCEL (USER & ADMIN) ============ */
+function renderRemarkCell(c) {
+  const isEditing = editingRemarkRowId === c.id;
+  const currentRemark = c.remark || "";
+
+  if (isEditing) {
+    return `
+      <div class="remark-inline-wrap">
+        <input type="text" class="remark-input" id="remarkInput-${c.id}" value="${escapeHtml(currentRemark)}" placeholder="Enter remark…" />
+        <button type="button" class="remark-mini-btn remark-save-btn" data-id="${c.id}">✔ Save</button>
+        <button type="button" class="remark-mini-btn remark-cancel-btn" data-id="${c.id}">✕</button>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="remark-inline-wrap">
+      <span class="remark-val" title="${escapeHtml(currentRemark)}">${currentRemark ? escapeHtml(currentRemark) : `<span style="color:#999;">—</span>`}</span>
+      <button type="button" class="remark-mini-btn remark-edit-btn" data-id="${c.id}" title="Edit remark">✏ Remark</button>
+    </div>
+  `;
+}
+
+function startInlineRemarkEdit(id) {
+  const c = currentClients.find(x => x.id === id);
+  if (!c) return;
+  editingRemarkRowId = id;
+  renderClients(currentClients);
+  const inp = document.getElementById(`remarkInput-${id}`);
+  if (inp) {
+    inp.focus();
+    inp.select();
+  }
+}
+
+function cancelInlineRemarkEdit() {
+  editingRemarkRowId = null;
+  renderClients(currentClients);
+}
+
+async function saveInlineRemarkEdit(id) {
+  const c = currentClients.find(x => x.id === id);
+  if (!c) return;
+
+  const inp = document.getElementById(`remarkInput-${id}`);
+  if (!inp) return;
+  const nextRemark = inp.value.trim();
+  const prevRemark = (c.remark || "").trim();
+
+  if (nextRemark === prevRemark) {
+    editingRemarkRowId = null;
+    renderClients(currentClients);
+    return;
+  }
+
+  const nextLog = parseRemarkLog(c.remark_log).slice();
+  nextLog.push({
+    text: nextRemark || "(remark cleared)",
+    by: currentUser?.email || "user",
+    at: new Date().toISOString()
+  });
+
+  const { error } = await supabaseClient
+    .from("clients")
+    .update({
+      remark: nextRemark,
+      remark_log: nextLog,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", id);
+
+  if (error) {
+    toast("Failed to save remark: " + error.message, "error");
+    return;
+  }
+
+  editingRemarkRowId = null;
+  toast("Remark updated ✓", "success");
+  await refreshAll();
+}
+
 /* ============ INLINE BOTTOM RATE: EDIT / SAVE / REQUEST EDIT / ADMIN REASSIGN ============ */
 function renderBottomRateCell(c, admin) {
   const isEditing = editingRateRowId === c.id;
@@ -1511,7 +1604,7 @@ function renderClients(allClients) {
         <td style="text-align:center;">${escapeHtml(c.bedroom_door_qty ?? 0)}</td>
         <td style="text-align:center;">${escapeHtml(c.toilet_door_qty ?? 0)}</td>
         <td class="rate-cell">${renderBottomRateCell(c, admin)}</td>
-        <td title="${escapeHtml(c.remark || "")}">${escapeHtml(c.remark || "")}</td>
+        <td class="remark-cell">${renderRemarkCell(c)}</td>
         <td class="remark-log-cell">${renderRemarkLogHtml(c)}</td>
         <td style="font-size:11.5px;color:#6b5d52">${escapeHtml(owner)}</td>
         <td>${renderStatusBadge(c)}</td>
@@ -1527,6 +1620,16 @@ function renderClients(allClients) {
         </td>
       </tr>
     `);
+  });
+
+  tbody.querySelectorAll(".remark-edit-btn").forEach(b => b.addEventListener("click", () => startInlineRemarkEdit(b.dataset.id)));
+  tbody.querySelectorAll(".remark-save-btn").forEach(b => b.addEventListener("click", () => saveInlineRemarkEdit(b.dataset.id)));
+  tbody.querySelectorAll(".remark-cancel-btn").forEach(b => b.addEventListener("click", cancelInlineRemarkEdit));
+  tbody.querySelectorAll(".remark-input").forEach(inp => {
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); saveInlineRemarkEdit(inp.id.replace("remarkInput-", "")); }
+      if (e.key === "Escape") { cancelInlineRemarkEdit(); }
+    });
   });
 
   tbody.querySelectorAll(".rate-edit-btn").forEach(b => b.addEventListener("click", () => startInlineRateEdit(b.dataset.id)));
@@ -1573,6 +1676,7 @@ document.getElementById("clearFiltersBtn").addEventListener("click", () => {
   showNoResponse = false;
   showNoResponseToggle.checked = false;
   editingRateRowId = null;
+  editingRemarkRowId = null;
   closeAllFilterPopups();
   renderClients(currentClients);
   toast("Filters cleared", "info");
