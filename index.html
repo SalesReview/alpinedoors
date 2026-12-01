@@ -90,6 +90,8 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 #clientsTable td.overdue { background: #fdecea; color: #b71c1c; font-weight: 700; }
 #clientsTable tr.approved-row { background: #e8f5e9; }
 #clientsTable tr.approved-row:hover { background: #d7ecdb; }
+#clientsTable tr.not-approved-row { background: #fff3e0; }
+#clientsTable tr.not-approved-row:hover { background: #ffe0b2; }
 .remark-log-cell { font-size: 11.5px; color: #52321c; white-space: normal !important; min-width: 220px; max-width: 300px !important; line-height: 1.35; }
 
 .map-link {
@@ -128,8 +130,10 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 .wa-btn { background: #25d366; color: #fff; }
 .email-btn { background: #1a73e8; color: #fff; }
 .approve-btn { background: #2d8e47; color: #fff; }
+.not-approve-btn { background: #ff9800; color: #fff; }
 .copy-btn { background: #6f42c1; color: #fff; }
 .approved-label { display: inline-block; background: #a5d6a7; color: #1b5e20; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; border: 1px solid #81c784; }
+.not-approved-label { display: inline-block; background: #ffcc80; color: #e65100; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; border: 1px solid #ffb74d; }
 .empty-row { text-align: center; color: #999; padding: 30px !important; font-style: italic; }
 
 .client-form { max-width: 920px; background: #fff; padding: 28px; border-radius: 12px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 2px 14px rgba(107,66,38,.08); border-top: 3px solid #a67c52; }
@@ -577,6 +581,23 @@ function formatRemarkLogSummary(c) {
     .join(" | ");
 }
 
+/* ---- Hidden-for logic (NOT APPROVED) ---- */
+function getHiddenForList(c) {
+  if (Array.isArray(c.hidden_for)) return c.hidden_for.map(e => String(e).trim().toLowerCase());
+  if (typeof c.hidden_for === "string" && c.hidden_for.trim()) {
+    try {
+      const parsed = JSON.parse(c.hidden_for);
+      if (Array.isArray(parsed)) return parsed.map(e => String(e).trim().toLowerCase());
+    } catch { /* ignore */ }
+  }
+  return [];
+}
+function isHiddenForCurrentUser(c) {
+  const email = (currentUser?.email || "").trim().toLowerCase();
+  if (!email) return false;
+  return getHiddenForList(c).includes(email);
+}
+
 /* ============ MAP LINK HELPERS ============ */
 function getSafeMapUrl(val) {
   const raw = String(val ?? "").trim();
@@ -817,15 +838,16 @@ async function refreshAll() {
 
 /* ============ DASHBOARD ============ */
 function renderDashboard(clients) {
+  const visible = clients.filter(c => !isHiddenForCurrentUser(c));
   const stageSummary = {}; let deadCount = 0;
-  clients.forEach(c => {
+  visible.forEach(c => {
     const stage = (c.done_stage || "").trim();
     if (!stage) return;
     if (deadStages.has(stage)) deadCount++;
     else stageSummary[stage] = (stageSummary[stage] || 0) + 1;
   });
   const todoSummary = {};
-  clients.forEach(c => {
+  visible.forEach(c => {
     const stage = (c.done_stage || "").trim();
     if (!stage || deadStages.has(stage)) return;
     const todo = c.todo_stage || todoForStage(stage);
@@ -855,7 +877,7 @@ function renderDashboard(clients) {
   const totalActive = Object.values(stageSummary).reduce((a, b) => a + b, 0);
   let statsHtml = `<div class="stat"><span>Total Active Projects</span><b>${totalActive}</b></div>`;
   if (deadCount > 0) statsHtml += `<div class="stat dead"><span>Dead / Archived</span><b>${deadCount}</b></div>`;
-  statsHtml += `<div class="stat"><span>Total Records</span><b>${clients.length}</b></div>`;
+  statsHtml += `<div class="stat"><span>Total Records</span><b>${visible.length}</b></div>`;
   document.getElementById("summaryStats").innerHTML = statsHtml;
 }
 
@@ -863,7 +885,11 @@ function renderDashboard(clients) {
 function getCellValueForFilter(c, col) {
   if (col === "created_at") return fmtDate(c.created_at) || "(empty)";
   if (col === "followup_date") return fmtDate(c.followup_date) || "(empty)";
-  if (col === "approved") return c.approved ? "Approved" : "Pending";
+  if (col === "approved") {
+    if (c.approved) return "Approved";
+    const hf = getHiddenForList(c);
+    return hf.length > 0 ? "Not Approved" : "Pending";
+  }
   if (col === "assigned_to") return c.assigned_to || "(empty)";
   if (col === "done_stage") return c.done_stage || "(empty)";
   if (col === "todo_stage") return c.todo_stage || todoForStage(c.done_stage) || "(empty)";
@@ -875,7 +901,11 @@ function getCellValueForFilter(c, col) {
 }
 
 function getFilteredClients() {
-  let list = currentClients.slice();
+  // Visibility: hide rows hidden for the current user, EXCEPT admins see everything
+  let list = currentClients.filter(c => {
+    if (isAdminUser()) return true;
+    return !isHiddenForCurrentUser(c);
+  });
 
   if (globalSearchTerm.trim()) {
     const q = globalSearchTerm.trim().toLowerCase();
@@ -888,7 +918,7 @@ function getFilteredClients() {
         c.client_name, c.client_location, c.client_address,
         c.architect, c.project_id, c.other_contact, c.builder_name,
         c.done_stage, c.todo_stage || todoForStage(c.done_stage),
-        c.assigned_to, c.approved ? "approved" : "pending",
+        c.assigned_to, c.approved ? "approved" : (getHiddenForList(c).length > 0 ? "not approved" : "pending"),
         fmtDate(c.created_at), fmtDate(c.followup_date)
       ];
       return fields.some(f => String(f ?? "").toLowerCase().includes(q));
@@ -916,8 +946,11 @@ function openFilterPopup(col, btn) {
   openFilterCol = col;
   btn.classList.add("active");
 
+  // Values shown to admin include everything; non-admins already filtered by getFilteredClients logic,
+  // but the popup should still list the values across visible rows only.
+  const baseRows = currentClients.filter(c => isAdminUser() || !isHiddenForCurrentUser(c));
   const values = new Set();
-  currentClients.forEach(c => values.add(getCellValueForFilter(c, col)));
+  baseRows.forEach(c => values.add(getCellValueForFilter(c, col)));
   const sorted = [...values].sort();
 
   const currentSel = activeFilters[col] || new Set(sorted);
@@ -1028,12 +1061,21 @@ function renderClients(allClients) {
     const stage = c.done_stage || "";
     const todo = c.todo_stage || todoForStage(stage) || "";
     const approved = c.approved === true;
+    const notApproved = !approved && getHiddenForList(c).length > 0;
     const owner = c.assigned_to || "—";
     const hasEmail = Boolean((c.email || "").trim());
     const hasPhone = Boolean((c.phone || c.other_contact || "").trim());
 
+    const rowClass = approved ? "approved-row" : (notApproved ? "not-approved-row" : "");
+
+    // Button logic:
+    // - Approve: only when not approved
+    // - Not Approved: only when not approved (all users)
+    // - Copy: admin only
+    // - Delete: admin only
+    // - Edit / Email / WA: everyone (subject to existing checks)
     tbody.insertAdjacentHTML("beforeend", `
-      <tr class="${approved ? "approved-row" : ""}">
+      <tr class="${rowClass}">
         <td>${fmtDate(c.created_at)}</td>
         <td>${escapeHtml(stage)}</td>
         <td>${escapeHtml(todo)}</td>
@@ -1058,9 +1100,14 @@ function renderClients(allClients) {
         <td title="${escapeHtml(c.remark || "")}">${escapeHtml(c.remark || "")}</td>
         <td class="remark-log-cell">${renderRemarkLogHtml(c)}</td>
         <td style="font-size:11.5px;color:#6b5d52">${escapeHtml(owner)}</td>
-        <td>${approved ? `<span class="approved-label">✓ Approved</span>` : `<span style="color:#999;font-size:12px">Pending</span>`}</td>
+        <td>
+          ${approved ? `<span class="approved-label">✓ Approved</span>`
+                     : (notApproved ? `<span class="not-approved-label">✕ Not Approved</span>`
+                                    : `<span style="color:#999;font-size:12px">Pending</span>`)}
+        </td>
         <td class="action-cell">
-          ${approved ? `` : `<button class="approve-btn" data-id="${c.id}">✅ Approve</button>`}
+          ${!approved ? `<button class="approve-btn" data-id="${c.id}">✅ Approve</button>` : ``}
+          ${!approved ? `<button class="not-approve-btn" data-id="${c.id}">🚫 Not Approved</button>` : ``}
           ${admin ? `<button class="copy-btn" data-id="${c.id}">📋 Copy</button>` : ""}
           <button class="edit-btn" data-id="${c.id}">✏ Edit</button>
           ${admin ? `<button class="delete-btn" data-id="${c.id}">🗑 Delete</button>` : ""}
@@ -1072,6 +1119,7 @@ function renderClients(allClients) {
   });
 
   tbody.querySelectorAll(".approve-btn").forEach(b => b.addEventListener("click", () => approveClient(b.dataset.id)));
+  tbody.querySelectorAll(".not-approve-btn").forEach(b => b.addEventListener("click", () => notApproveClient(b.dataset.id)));
   tbody.querySelectorAll(".copy-btn").forEach(b => b.addEventListener("click", () => copyClientToUser(b.dataset.id)));
   tbody.querySelectorAll(".edit-btn").forEach(b => b.addEventListener("click", () => loadForEdit(b.dataset.id)));
   tbody.querySelectorAll(".delete-btn").forEach(b => b.addEventListener("click", () => deleteClient(b.dataset.id)));
@@ -1108,6 +1156,35 @@ async function approveClient(id) {
   }).eq("id", id);
   if (error) { toast("Approve failed: " + error.message, "error"); return; }
   toast("Client approved ✓", "success");
+  await refreshAll();
+}
+
+/* ============ NOT APPROVED (hide for current user) ============ */
+async function notApproveClient(id) {
+  const c = currentClients.find(x => x.id === id);
+  if (!c) return;
+  const email = (currentUser?.email || "").trim().toLowerCase();
+  if (!email) { toast("No user session", "error"); return; }
+
+  // Block action if the client is already approved
+  if (c.approved) { toast("Approved clients cannot be marked Not Approved.", "error"); return; }
+
+  const existing = getHiddenForList(c);
+  if (existing.includes(email)) {
+    toast("You have already marked this client as Not Approved.", "info");
+    return;
+  }
+
+  if (!confirm("Mark this client as Not Approved?\n\nThis will permanently hide the client from your view. Admins will still be able to see it in the admin panel as 'Not Approved'.")) return;
+
+  const updated = [...existing, email];
+  const { error } = await supabaseClient
+    .from("clients")
+    .update({ hidden_for: updated })
+    .eq("id", id);
+
+  if (error) { toast("Update failed: " + error.message, "error"); return; }
+  toast("Client marked Not Approved — hidden from your view.", "success");
   await refreshAll();
 }
 
@@ -1156,7 +1233,8 @@ async function copyClientToUser(id) {
     updated_at: new Date().toISOString(),
     assigned_to: cleanEmail,
     created_by: currentUser.email,
-    copied_from: c.id
+    copied_from: c.id,
+    hidden_for: []
   };
   const { error } = await supabaseClient.from("clients").insert([payload]);
   if (error) { toast("Copy failed: " + error.message, "error"); return; }
@@ -1194,7 +1272,7 @@ document.getElementById("exportExcelBtn").addEventListener("click", () => {
     "Remark Log": formatRemarkLogSummary(c),
     "Notes": c.notes || "",
     "Owner": c.assigned_to || "",
-    "Approved": c.approved ? "Yes" : "No",
+    "Approved": c.approved ? "Yes" : (getHiddenForList(c).length > 0 ? "Not Approved" : "No"),
     "Approved At": c.approved_at ? fmtDate(c.approved_at) : "",
     "Approved By": c.approved_by || ""
   }));
@@ -1334,6 +1412,7 @@ clientForm.addEventListener("submit", async (e) => {
     payload.approved = false;
     payload.assigned_to = currentUser.email;
     payload.created_by = currentUser.email;
+    payload.hidden_for = [];
     ({ error } = await supabaseClient.from("clients").insert([payload]));
   }
   if (error) { msg.textContent = error.message; toast("Save failed: " + error.message, "error"); return; }
