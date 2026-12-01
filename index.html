@@ -1175,7 +1175,7 @@ async function notApproveClient(id) {
     return;
   }
 
-  if (!confirm("Mark this client as Not Approved?\n\nThis will permanently hide the client from your view. Admins will still be able to see it in the admin panel as 'Not Approved'.")) return;
+  if (!confirm("Mark this client as Not Approved?")) return;
 
   const updated = [...existing, email];
   const { error } = await supabaseClient
