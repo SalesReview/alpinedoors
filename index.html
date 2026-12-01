@@ -78,12 +78,13 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 .clients-toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; background: #fff; padding: 12px 14px; border-radius: 10px; box-shadow: 0 2px 8px rgba(107,66,38,.06); }
 .search-input { flex: 1; min-width: 220px; padding: 10px 14px; border: 1px solid #d0c8c0; border-radius: 8px; font-size: 14px; background: #fdfbf9; }
 .search-input:focus { outline: none; border-color: #6b4226; background: #fff; }
+.toggle-noresp-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #52321c; cursor: pointer; background: #faf6f1; padding: 8px 12px; border-radius: 8px; border: 1px solid #e5ddd5; }
 .clear-filters-btn { background: #ede4da; color: #52321c; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 13px; }
 .clear-filters-btn:hover { background: #dfd1c2; }
 .result-count { font-size: 13px; color: #6b5d52; font-weight: 600; }
 
 .table-wrap { overflow-x: auto; overflow-y: visible; background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 2px 14px rgba(107,66,38,.08); }
-#clientsTable { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 2750px; }
+#clientsTable { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 2920px; }
 #clientsTable td { padding: 10px 9px; border-bottom: 1px solid #ede4da; text-align: left; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 #clientsTable th { padding: 10px 9px; border-bottom: 1px solid #ede4da; text-align: left; white-space: nowrap; background: #f3ece4; font-weight: 700; color: #52321c; position: sticky; top: 0; user-select: none; overflow: visible; z-index: 20; }
 #clientsTable tbody tr:hover { background: #faf6f1; }
@@ -92,7 +93,22 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 #clientsTable tr.approved-row:hover { background: #d7ecdb; }
 #clientsTable tr.not-approved-row { background: #fff3e0; }
 #clientsTable tr.not-approved-row:hover { background: #ffe0b2; }
+#clientsTable tr.no-response-row { background: #eceff1; opacity: 0.9; }
+#clientsTable tr.no-response-row:hover { background: #cfd8dc; }
 .remark-log-cell { font-size: 11.5px; color: #52321c; white-space: normal !important; min-width: 220px; max-width: 300px !important; line-height: 1.35; }
+
+/* Inline Bottom Rate cell */
+.rate-cell { overflow: visible !important; max-width: none !important; }
+.rate-inline-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.rate-val { font-weight: 700; color: #3a2a1e; min-width: 48px; }
+.rate-input { width: 96px; padding: 5px 8px; border: 1px solid #6b4226; border-radius: 5px; font-size: 12.5px; font-weight: 600; background: #fff; }
+.rate-mini-btn { padding: 4px 8px; border: none; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.rate-edit-btn { background: #1a73e8; color: #fff; }
+.rate-save-btn { background: #2d8e47; color: #fff; }
+.rate-cancel-btn { background: #ede4da; color: #52321c; }
+.rate-req-btn { background: #ff9800; color: #fff; }
+.rate-req-pending { display: inline-block; background: #fff3e0; color: #e65100; border: 1px solid #ffb74d; padding: 3px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; }
+.rate-reassign-btn { background: #6f42c1; color: #fff; }
 
 .map-link {
   color: #1a73e8;
@@ -135,6 +151,7 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 .copy-btn { background: #6f42c1; color: #fff; }
 .approved-label { display: inline-block; background: #a5d6a7; color: #1b5e20; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; border: 1px solid #81c784; }
 .not-approved-label { display: inline-block; background: #ffcc80; color: #e65100; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; border: 1px solid #ffb74d; }
+.no-response-label { display: inline-block; background: #cfd8dc; color: #37474f; padding: 5px 10px; border-radius: 5px; font-size: 11px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; border: 1px solid #b0bec5; }
 .empty-row { text-align: center; color: #999; padding: 30px !important; font-style: italic; }
 
 .client-form { max-width: 920px; background: #fff; padding: 28px; border-radius: 12px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 2px 14px rgba(107,66,38,.08); border-top: 3px solid #a67c52; }
@@ -246,6 +263,10 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
     </div>
     <div class="clients-toolbar">
       <input id="globalSearch" class="search-input" type="text" placeholder="🔍 Search all columns…" />
+      <label class="toggle-noresp-label">
+        <input type="checkbox" id="showNoResponseToggle" />
+        Show No Response (Auto-Hidden)
+      </label>
       <span id="resultCount" class="result-count"></span>
       <button id="clearFiltersBtn" class="clear-filters-btn">✖ Clear All Filters</button>
     </div>
@@ -274,6 +295,7 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
             <th data-col="main_door_qty"><div class="th-inner">Main Door Qty <button type="button" class="filter-btn" data-col="main_door_qty">▾</button></div></th>
             <th data-col="bedroom_door_qty"><div class="th-inner">Bedroom Door Qty <button type="button" class="filter-btn" data-col="bedroom_door_qty">▾</button></div></th>
             <th data-col="toilet_door_qty"><div class="th-inner">Toilet Door Qty <button type="button" class="filter-btn" data-col="toilet_door_qty">▾</button></div></th>
+            <th data-col="bottom_rate"><div class="th-inner">Bottom Rate <button type="button" class="filter-btn" data-col="bottom_rate">▾</button></div></th>
             <th data-col="remark"><div class="th-inner">Remark <button type="button" class="filter-btn" data-col="remark">▾</button></div></th>
             <th data-col="remark_log"><div class="th-inner">Remark Log <button type="button" class="filter-btn" data-col="remark_log">▾</button></div></th>
             <th data-col="assigned_to"><div class="th-inner">Owner <button type="button" class="filter-btn" data-col="assigned_to">▾</button></div></th>
@@ -349,7 +371,7 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
         </label>
       </div>
 
-      <div class="form-section-title">Door Quantities</div>
+      <div class="form-section-title">Door Quantities & Commercial Rate</div>
       <div class="form-row-3">
         <label>Main Door Qty
           <input type="number" id="mainDoorQty" min="0" step="1" value="0" />
@@ -360,6 +382,12 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
         <label>Toilet Door Qty
           <input type="number" id="toiletDoorQty" min="0" step="1" value="0" />
         </label>
+      </div>
+      <div class="form-row">
+        <label>Bottom Rate
+          <input type="number" id="bottomRate" min="0" step="0.01" placeholder="e.g. 4500" />
+        </label>
+        <div></div>
       </div>
 
       <div class="form-section-title">Pipeline, Follow-up & Remarks</div>
@@ -407,7 +435,7 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
       Each stage has its own WhatsApp & Email template. The template used for a client is picked from the client's <b>current stage</b>.
     </p>
     <p style="color:#6b5d52;margin-bottom:16px;font-size:12.5px">
-      Available placeholders: <code>{contact}</code>, <code>{contact_person}</code>, <code>{client_name}</code>, <code>{site_name}</code>, <code>{company}</code>, <code>{phone}</code>, <code>{email}</code>, <code>{stage}</code>, <code>{todo}</code>, <code>{followup}</code>, <code>{remark}</code>, <code>{notes}</code>
+      Available placeholders: <code>{contact}</code>, <code>{contact_person}</code>, <code>{client_name}</code>, <code>{site_name}</code>, <code>{company}</code>, <code>{phone}</code>, <code>{email}</code>, <code>{stage}</code>, <code>{todo}</code>, <code>{followup}</code>, <code>{bottom_rate}</code>, <code>{remark}</code>, <code>{notes}</code>
     </p>
     <div class="stage-mgmt-toolbar">
       <input type="text" id="newStageName" placeholder="New stage name" />
@@ -482,6 +510,7 @@ const SUPABASE_ANON_KEY = "sb_publishable__S08Yx-z66ewIrpwSx7w5Q_9kk94BFK";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const ADMIN_EMAIL = "salesreviewmanagement@gmail.com";
+const AUTO_HIDE_DAYS = 14; // Days after entry date (created_at) before unresponded rows become "No Response" and auto-hide
 
 /* ============ STATE ============ */
 let stageMap = [];
@@ -496,9 +525,11 @@ let knownUsers = [];
 
 let activeFilters = {};
 let globalSearchTerm = "";
+let showNoResponse = false;
 let openFilterCol = null;
 
 let reassignClientId = null;
+let editingRateRowId = null;
 
 const FALLBACK_WA_TPL =
 `*Greetings from SRM Doors!*
@@ -543,6 +574,7 @@ const toastContainer = document.getElementById("toastContainer");
 const stageSelect = document.getElementById("doneStage");
 const todoSelect = document.getElementById("todoStage");
 const searchInput = document.getElementById("globalSearch");
+const showNoResponseToggle = document.getElementById("showNoResponseToggle");
 const resultCountEl = document.getElementById("resultCount");
 const theadRow = document.getElementById("clientsTheadRow");
 const changePasswordModal = document.getElementById("changePasswordModal");
@@ -633,6 +665,58 @@ function isHiddenForCurrentUser(c) {
   const email = (currentUser?.email || "").trim().toLowerCase();
   if (!email) return false;
   return getHiddenForList(c).includes(email);
+}
+
+/* ---- Auto-Hide After Entry Date ("No Response") ---- */
+function isAutoExpiredNoResponse(c) {
+  if (c.approved === true) return false;
+  if (getHiddenForList(c).length > 0) return false;
+  if (!c.created_at) return false;
+  const createdTime = new Date(c.created_at).getTime();
+  if (Number.isNaN(createdTime)) return false;
+  return createdTime < daysAgo(AUTO_HIDE_DAYS).getTime();
+}
+
+function getRowStatusKey(c) {
+  if (c.approved === true) return "approved";
+  if (getHiddenForList(c).length > 0) return "not_approved";
+  if (isAutoExpiredNoResponse(c)) return "no_response";
+  return "pending";
+}
+
+function getRowStatusLabel(c) {
+  const st = getRowStatusKey(c);
+  if (st === "approved") return "Approved";
+  if (st === "not_approved") return "Not Approved";
+  if (st === "no_response") return "No Response";
+  return "Pending";
+}
+
+function isRowAutoHidden(c) {
+  return getRowStatusKey(c) === "no_response";
+}
+
+/* ---- Bottom Rate Edit Quota & Request State ---- */
+function getRateEditsUsed(c) {
+  return Math.max(0, parseInt(c.bottom_rate_edits_used, 10) || 0);
+}
+function getRateEditAllowance(c) {
+  const val = parseInt(c.bottom_rate_edit_allowance, 10);
+  return Number.isNaN(val) ? 1 : Math.max(1, val);
+}
+function canUserEditBottomRate(c) {
+  return getRateEditsUsed(c) < getRateEditAllowance(c);
+}
+function isRateEditRequested(c) {
+  return Boolean(c.bottom_rate_edit_requested);
+}
+function formatBottomRateDisplay(val) {
+  if (val === null || val === undefined || val === "") return "—";
+  const num = Number(val);
+  if (!Number.isNaN(num)) {
+    return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  }
+  return String(val);
 }
 
 /* ---- Known users (for Owner dropdown + Reassign modal, admin only) ---- */
@@ -768,6 +852,7 @@ loginForm.addEventListener("submit", async (e) => {
 document.getElementById("logoutBtn").addEventListener("click", async () => {
   await supabaseClient.auth.signOut();
   currentUser = null;
+  editingRateRowId = null;
   changePasswordModal.classList.remove("open");
   reassignModal.classList.remove("open");
   appScreen.classList.remove("active");
@@ -911,6 +996,7 @@ function fillTemplate(tpl, c) {
     "{stage}": stage,
     "{todo}": todo,
     "{followup}": fmtDate(c.followup_date),
+    "{bottom_rate}": c.bottom_rate ?? "",
     "{remark}": c.remark || "",
     "{notes}": c.notes || ""
   };
@@ -932,7 +1018,7 @@ async function refreshAll() {
 
 /* ============ DASHBOARD ============ */
 function renderDashboard(clients) {
-  const visible = clients.filter(c => !isHiddenForCurrentUser(c));
+  const visible = clients.filter(c => !isHiddenForCurrentUser(c) && !isRowAutoHidden(c));
   const stageSummary = {}; let deadCount = 0;
   visible.forEach(c => {
     const stage = (c.done_stage || "").trim();
@@ -968,10 +1054,12 @@ function renderDashboard(clients) {
       `<tr><td>${escapeHtml(s)}</td><td>${todoSummary[s]}</td></tr>`));
   }
 
+  const noResponseCount = clients.filter(c => (isAdminUser() || !isHiddenForCurrentUser(c)) && isRowAutoHidden(c)).length;
   const totalActive = Object.values(stageSummary).reduce((a, b) => a + b, 0);
   let statsHtml = `<div class="stat"><span>Total Active Projects</span><b>${totalActive}</b></div>`;
   if (deadCount > 0) statsHtml += `<div class="stat dead"><span>Dead / Archived</span><b>${deadCount}</b></div>`;
-  statsHtml += `<div class="stat"><span>Total Records</span><b>${visible.length}</b></div>`;
+  if (noResponseCount > 0) statsHtml += `<div class="stat"><span>No Response (Auto-Hidden > ${AUTO_HIDE_DAYS}d)</span><b>${noResponseCount}</b></div>`;
+  statsHtml += `<div class="stat"><span>Total Active Records</span><b>${visible.length}</b></div>`;
   document.getElementById("summaryStats").innerHTML = statsHtml;
 }
 
@@ -980,13 +1068,16 @@ function getCellValueForFilter(c, col) {
   if (col === "created_at") return fmtDate(c.created_at) || "(empty)";
   if (col === "followup_date") return fmtDate(c.followup_date) || "(empty)";
   if (col === "approved") {
-    if (c.approved) return "Approved";
-    const hf = getHiddenForList(c);
-    return hf.length > 0 ? "Not Approved" : "Pending";
+    return getRowStatusLabel(c);
   }
   if (col === "assigned_to") return c.assigned_to || "(empty)";
   if (col === "done_stage") return c.done_stage || "(empty)";
   if (col === "todo_stage") return c.todo_stage || todoForStage(c.done_stage) || "(empty)";
+  if (col === "bottom_rate") {
+    return (c.bottom_rate === null || c.bottom_rate === undefined || c.bottom_rate === "")
+      ? "(empty)"
+      : String(c.bottom_rate);
+  }
   if (col === "remark_log") return formatRemarkLogSummary(c) || "(empty)";
   if (["main_door_qty", "bedroom_door_qty", "toilet_door_qty"].includes(col)) {
     return String(c[col] ?? 0);
@@ -994,11 +1085,16 @@ function getCellValueForFilter(c, col) {
   return c[col] || "(empty)";
 }
 
-function getFilteredClients() {
-  let list = currentClients.filter(c => {
-    if (isAdminUser()) return true;
-    return !isHiddenForCurrentUser(c);
+function getBaseAccessibleClients() {
+  return currentClients.filter(c => {
+    if (!isAdminUser() && isHiddenForCurrentUser(c)) return false;
+    if (!showNoResponse && isRowAutoHidden(c)) return false;
+    return true;
   });
+}
+
+function getFilteredClients() {
+  let list = getBaseAccessibleClients();
 
   if (globalSearchTerm.trim()) {
     const q = globalSearchTerm.trim().toLowerCase();
@@ -1007,11 +1103,12 @@ function getFilteredClients() {
         c.company, c.contact, c.phone, c.email, c.notes,
         c.remark, formatRemarkLogSummary(c),
         c.main_door_qty, c.bedroom_door_qty, c.toilet_door_qty,
+        c.bottom_rate,
         c.project_name, c.project_location, c.project_address,
         c.client_name, c.client_location, c.client_address,
         c.architect, c.project_id, c.other_contact, c.builder_name,
         c.done_stage, c.todo_stage || todoForStage(c.done_stage),
-        c.assigned_to, c.approved ? "approved" : (getHiddenForList(c).length > 0 ? "not approved" : "pending"),
+        c.assigned_to, getRowStatusLabel(c),
         fmtDate(c.created_at), fmtDate(c.followup_date)
       ];
       return fields.some(f => String(f ?? "").toLowerCase().includes(q));
@@ -1039,7 +1136,7 @@ function openFilterPopup(col, btn) {
   openFilterCol = col;
   btn.classList.add("active");
 
-  const baseRows = currentClients.filter(c => isAdminUser() || !isHiddenForCurrentUser(c));
+  const baseRows = getBaseAccessibleClients();
   const values = new Set();
   baseRows.forEach(c => values.add(getCellValueForFilter(c, col)));
   const sorted = [...values].sort();
@@ -1120,6 +1217,186 @@ window.addEventListener("scroll", () => {
   if (openFilterCol) closeAllFilterPopups();
 }, true);
 
+/* ============ INLINE BOTTOM RATE: EDIT / SAVE / REQUEST EDIT / ADMIN REASSIGN ============ */
+function renderBottomRateCell(c, admin) {
+  const isEditing = editingRateRowId === c.id;
+  const canEdit = canUserEditBottomRate(c);
+  const editRequested = isRateEditRequested(c);
+  const formattedVal = formatBottomRateDisplay(c.bottom_rate);
+
+  if (isEditing && canEdit) {
+    return `
+      <div class="rate-inline-wrap">
+        <input type="number" step="0.01" min="0" class="rate-input" id="rateInput-${c.id}" value="${escapeHtml(c.bottom_rate ?? "")}" placeholder="Rate" />
+        <button type="button" class="rate-mini-btn rate-save-btn" data-id="${c.id}">✔ Save</button>
+        <button type="button" class="rate-mini-btn rate-cancel-btn" data-id="${c.id}">✕</button>
+      </div>
+    `;
+  }
+
+  let controls = "";
+  if (canEdit) {
+    controls += `<button type="button" class="rate-mini-btn rate-edit-btn" data-id="${c.id}" title="Edit bottom rate (1 time allowed)">✏ Edit Rate</button>`;
+  } else if (editRequested) {
+    controls += `<span class="rate-req-pending" title="Waiting for admin to reassign edit">⏳ Edit Requested</span>`;
+  } else {
+    controls += `<button type="button" class="rate-mini-btn rate-req-btn" data-id="${c.id}" title="Request admin to reassign 1 edit">📩 Request Edit</button>`;
+  }
+
+  if (admin && !canEdit) {
+    controls += `<button type="button" class="rate-mini-btn rate-reassign-btn" data-id="${c.id}" title="Grant user 1 more edit">🔄 Reassign Edit</button>`;
+  }
+
+  return `
+    <div class="rate-inline-wrap">
+      <span class="rate-val" title="Edits used: ${getRateEditsUsed(c)} / ${getRateEditAllowance(c)}">${escapeHtml(formattedVal)}</span>
+      ${controls}
+    </div>
+  `;
+}
+
+function startInlineRateEdit(id) {
+  const c = currentClients.find(x => x.id === id);
+  if (!c) return;
+  if (!canUserEditBottomRate(c)) {
+    toast("Edit limit reached for this row. Use 'Request Edit' for admin reassign.", "error");
+    return;
+  }
+  editingRateRowId = id;
+  renderClients(currentClients);
+  const inp = document.getElementById(`rateInput-${id}`);
+  if (inp) {
+    inp.focus();
+    inp.select();
+  }
+}
+
+function cancelInlineRateEdit() {
+  editingRateRowId = null;
+  renderClients(currentClients);
+}
+
+async function saveInlineRateEdit(id) {
+  const c = currentClients.find(x => x.id === id);
+  if (!c) return;
+  if (!canUserEditBottomRate(c)) {
+    toast("Edit limit reached for this row.", "error");
+    editingRateRowId = null;
+    renderClients(currentClients);
+    return;
+  }
+
+  const inp = document.getElementById(`rateInput-${id}`);
+  if (!inp) return;
+  const rawVal = inp.value.trim();
+  if (rawVal === "" || Number.isNaN(Number(rawVal)) || Number(rawVal) < 0) {
+    toast("Please enter a valid non-negative bottom rate", "error");
+    inp.focus();
+    return;
+  }
+
+  const numericRate = Number(rawVal);
+  const nextUsed = getRateEditsUsed(c) + 1;
+  const nextLog = parseRemarkLog(c.remark_log).slice();
+  nextLog.push({
+    text: `Bottom Rate updated to ${numericRate} (edit ${nextUsed}/${getRateEditAllowance(c)})`,
+    by: currentUser?.email || "user",
+    at: new Date().toISOString()
+  });
+
+  const { error } = await supabaseClient
+    .from("clients")
+    .update({
+      bottom_rate: numericRate,
+      bottom_rate_edits_used: nextUsed,
+      bottom_rate_edit_requested: false,
+      remark_log: nextLog,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", id);
+
+  if (error) {
+    toast("Failed to save bottom rate: " + error.message, "error");
+    return;
+  }
+
+  editingRateRowId = null;
+  toast("Bottom rate saved ✓", "success");
+  await refreshAll();
+}
+
+async function requestBottomRateEdit(id) {
+  const c = currentClients.find(x => x.id === id);
+  if (!c) return;
+  if (canUserEditBottomRate(c)) {
+    startInlineRateEdit(id);
+    return;
+  }
+  if (isRateEditRequested(c)) {
+    toast("Edit request is already pending with admin.", "info");
+    return;
+  }
+
+  const nextLog = parseRemarkLog(c.remark_log).slice();
+  nextLog.push({
+    text: `Requested permission to re-edit Bottom Rate (current: ${formatBottomRateDisplay(c.bottom_rate)})`,
+    by: currentUser?.email || "user",
+    at: new Date().toISOString()
+  });
+
+  const { error } = await supabaseClient
+    .from("clients")
+    .update({
+      bottom_rate_edit_requested: true,
+      remark_log: nextLog,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", id);
+
+  if (error) {
+    toast("Failed to send edit request: " + error.message, "error");
+    return;
+  }
+
+  toast("Edit request sent to admin ✓", "success");
+  await refreshAll();
+}
+
+async function reassignBottomRateEdit(id) {
+  if (!isAdminUser()) {
+    toast("Only admin can reassign bottom rate edit", "error");
+    return;
+  }
+  const c = currentClients.find(x => x.id === id);
+  if (!c) return;
+
+  const newAllowance = getRateEditsUsed(c) + 1;
+  const nextLog = parseRemarkLog(c.remark_log).slice();
+  nextLog.push({
+    text: `Admin reassigned 1 additional Bottom Rate edit (allowance set to ${newAllowance})`,
+    by: currentUser?.email || "admin",
+    at: new Date().toISOString()
+  });
+
+  const { error } = await supabaseClient
+    .from("clients")
+    .update({
+      bottom_rate_edit_allowance: newAllowance,
+      bottom_rate_edit_requested: false,
+      remark_log: nextLog,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", id);
+
+  if (error) {
+    toast("Failed to reassign edit: " + error.message, "error");
+    return;
+  }
+
+  toast("1 edit reassigned for Bottom Rate ✓", "success");
+  await refreshAll();
+}
+
 /* ============ CLIENTS TABLE RENDER ============ */
 function renderRemarkLogHtml(c) {
   const logs = parseRemarkLog(c.remark_log);
@@ -1133,15 +1410,24 @@ function renderRemarkLogHtml(c) {
     .join("");
 }
 
+function renderStatusBadge(c) {
+  const statusKey = getRowStatusKey(c);
+  if (statusKey === "approved") return `<span class="approved-label">✓ Approved</span>`;
+  if (statusKey === "not_approved") return `<span class="not-approved-label">✕ Not Approved</span>`;
+  if (statusKey === "no_response") return `<span class="no-response-label" title="Auto-hidden after ${AUTO_HIDE_DAYS} days from entry date">⏱ No Response</span>`;
+  return `<span style="color:#999;font-size:12px">Pending</span>`;
+}
+
 function renderClients(allClients) {
   const clients = getFilteredClients();
   const tbody = document.querySelector("#clientsTable tbody");
   tbody.innerHTML = "";
 
-  resultCountEl.textContent = `${clients.length} / ${allClients.length} rows`;
+  const accessibleTotal = allClients.filter(c => (isAdminUser() || !isHiddenForCurrentUser(c)) && (!showNoResponse ? !isRowAutoHidden(c) : true)).length;
+  resultCountEl.textContent = `${clients.length} / ${accessibleTotal} rows`;
 
   if (clients.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="26" class="empty-row">No clients match the current filters</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="27" class="empty-row">No clients match the current filters</td></tr>`;
     return;
   }
 
@@ -1151,13 +1437,17 @@ function renderClients(allClients) {
     const overdue = c.followup_date && new Date(c.followup_date) < daysAgo(2);
     const stage = c.done_stage || "";
     const todo = c.todo_stage || todoForStage(stage) || "";
-    const approved = c.approved === true;
-    const notApproved = !approved && getHiddenForList(c).length > 0;
+    const statusKey = getRowStatusKey(c);
+    const approved = statusKey === "approved";
+    const notApproved = statusKey === "not_approved";
+    const noResponse = statusKey === "no_response";
     const owner = c.assigned_to || "—";
     const hasEmail = Boolean((c.email || "").trim());
     const hasPhone = Boolean((c.phone || c.other_contact || "").trim());
 
-    const rowClass = approved ? "approved-row" : (notApproved ? "not-approved-row" : "");
+    const rowClass = approved
+      ? "approved-row"
+      : (notApproved ? "not-approved-row" : (noResponse ? "no-response-row" : ""));
 
     tbody.insertAdjacentHTML("beforeend", `
       <tr class="${rowClass}">
@@ -1182,17 +1472,14 @@ function renderClients(allClients) {
         <td style="text-align:center;">${escapeHtml(c.main_door_qty ?? 0)}</td>
         <td style="text-align:center;">${escapeHtml(c.bedroom_door_qty ?? 0)}</td>
         <td style="text-align:center;">${escapeHtml(c.toilet_door_qty ?? 0)}</td>
+        <td class="rate-cell">${renderBottomRateCell(c, admin)}</td>
         <td title="${escapeHtml(c.remark || "")}">${escapeHtml(c.remark || "")}</td>
         <td class="remark-log-cell">${renderRemarkLogHtml(c)}</td>
         <td style="font-size:11.5px;color:#6b5d52">${escapeHtml(owner)}</td>
-        <td>
-          ${approved ? `<span class="approved-label">✓ Approved</span>`
-                     : (notApproved ? `<span class="not-approved-label">✕ Not Approved</span>`
-                                    : `<span style="color:#999;font-size:12px">Pending</span>`)}
-        </td>
+        <td>${renderStatusBadge(c)}</td>
         <td class="action-cell">
           ${!approved ? `<button class="approve-btn" data-id="${c.id}">✅ Approve</button>` : ``}
-          ${!approved ? `<button class="not-approve-btn" data-id="${c.id}">🚫 Not Approved</button>` : ``}
+          ${!approved && !notApproved ? `<button class="not-approve-btn" data-id="${c.id}">🚫 Not Approved</button>` : ``}
           ${admin && notApproved ? `<button class="reassign-btn" data-id="${c.id}">↪ Reassign</button>` : ``}
           ${admin ? `<button class="copy-btn" data-id="${c.id}">📋 Copy</button>` : ""}
           ${admin ? `<button class="edit-btn" data-id="${c.id}">✏ Edit</button>` : ""}
@@ -1202,6 +1489,18 @@ function renderClients(allClients) {
         </td>
       </tr>
     `);
+  });
+
+  tbody.querySelectorAll(".rate-edit-btn").forEach(b => b.addEventListener("click", () => startInlineRateEdit(b.dataset.id)));
+  tbody.querySelectorAll(".rate-save-btn").forEach(b => b.addEventListener("click", () => saveInlineRateEdit(b.dataset.id)));
+  tbody.querySelectorAll(".rate-cancel-btn").forEach(b => b.addEventListener("click", cancelInlineRateEdit));
+  tbody.querySelectorAll(".rate-req-btn").forEach(b => b.addEventListener("click", () => requestBottomRateEdit(b.dataset.id)));
+  tbody.querySelectorAll(".rate-reassign-btn").forEach(b => b.addEventListener("click", () => reassignBottomRateEdit(b.dataset.id)));
+  tbody.querySelectorAll(".rate-input").forEach(inp => {
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); saveInlineRateEdit(inp.id.replace("rateInput-", "")); }
+      if (e.key === "Escape") { cancelInlineRateEdit(); }
+    });
   });
 
   tbody.querySelectorAll(".approve-btn").forEach(b => b.addEventListener("click", () => approveClient(b.dataset.id)));
@@ -1214,7 +1513,7 @@ function renderClients(allClients) {
   tbody.querySelectorAll(".wa-btn").forEach(b => b.addEventListener("click", () => openWhatsApp(b.dataset.id)));
 }
 
-/* ============ GLOBAL SEARCH ============ */
+/* ============ GLOBAL SEARCH & TOGGLES ============ */
 let searchDebounce;
 searchInput.addEventListener("input", (e) => {
   clearTimeout(searchDebounce);
@@ -1224,10 +1523,18 @@ searchInput.addEventListener("input", (e) => {
   }, 200);
 });
 
+showNoResponseToggle.addEventListener("change", (e) => {
+  showNoResponse = e.target.checked;
+  renderClients(currentClients);
+});
+
 document.getElementById("clearFiltersBtn").addEventListener("click", () => {
   activeFilters = {};
   globalSearchTerm = "";
   searchInput.value = "";
+  showNoResponse = false;
+  showNoResponseToggle.checked = false;
+  editingRateRowId = null;
   closeAllFilterPopups();
   renderClients(currentClients);
   toast("Filters cleared", "info");
@@ -1283,7 +1590,6 @@ function openReassignModal(id) {
   const c = currentClients.find(x => x.id === id);
   if (!c) return;
 
-  // Only allow reassign when the client is actually in "Not Approved" state
   const notApproved = !c.approved && getHiddenForList(c).length > 0;
   if (!notApproved) {
     toast("Only clients marked Not Approved can be reassigned", "info");
@@ -1292,7 +1598,6 @@ function openReassignModal(id) {
 
   reassignClientId = id;
   reassignError.textContent = "";
-  // Default selection: admin's own email (so they must actively pick someone else)
   populateReassignDropdown(currentUser.email);
   reassignModal.classList.add("open");
 }
@@ -1321,7 +1626,6 @@ confirmReassignBtn.addEventListener("click", async () => {
   const c = currentClients.find(x => x.id === reassignClientId);
   if (!c) { closeReassignModal(); return; }
 
-  // Append audit entry
   const prevLog = parseRemarkLog(c.remark_log);
   const nextLog = prevLog.slice();
   const oldOwner = c.assigned_to || "(none)";
@@ -1339,7 +1643,7 @@ confirmReassignBtn.addEventListener("click", async () => {
     .from("clients")
     .update({
       assigned_to: newOwner,
-      hidden_for: [],          // clear Not-Approved list so the new owner can see it
+      hidden_for: [],
       remark_log: nextLog,
       updated_at: new Date().toISOString()
     })
@@ -1391,6 +1695,10 @@ async function copyClientToUser(id) {
     main_door_qty: Number(c.main_door_qty || 0),
     bedroom_door_qty: Number(c.bedroom_door_qty || 0),
     toilet_door_qty: Number(c.toilet_door_qty || 0),
+    bottom_rate: c.bottom_rate ?? null,
+    bottom_rate_edits_used: 0,
+    bottom_rate_edit_allowance: 1,
+    bottom_rate_edit_requested: false,
     remark: c.remark || "",
     remark_log: parseRemarkLog(c.remark_log),
     todo_stage: c.todo_stage || "",
@@ -1439,11 +1747,13 @@ document.getElementById("exportExcelBtn").addEventListener("click", () => {
     "Main Door Qty": c.main_door_qty ?? 0,
     "Bedroom Door Qty": c.bedroom_door_qty ?? 0,
     "Toilet Door Qty": c.toilet_door_qty ?? 0,
+    "Bottom Rate": c.bottom_rate ?? "",
     "Remark": c.remark || "",
     "Remark Log": formatRemarkLogSummary(c),
     "Notes": c.notes || "",
     "Owner": c.assigned_to || "",
-    "Approved": c.approved ? "Yes" : (getHiddenForList(c).length > 0 ? "Not Approved" : "No"),
+    "Status": getRowStatusLabel(c),
+    "Approved": c.approved ? "Yes" : "No",
     "Approved At": c.approved_at ? fmtDate(c.approved_at) : "",
     "Approved By": c.approved_by || ""
   }));
@@ -1554,6 +1864,9 @@ clientForm.addEventListener("submit", async (e) => {
     });
   }
 
+  const rateRaw = document.getElementById("bottomRate").value.trim();
+  const parsedRate = rateRaw === "" ? null : Number(rateRaw);
+
   const ownerFromForm = (assignedToSelect.value || "").trim().toLowerCase();
   let resolvedOwner;
   if (isAdminUser() && ownerFromForm) {
@@ -1582,6 +1895,7 @@ clientForm.addEventListener("submit", async (e) => {
     main_door_qty: Math.max(0, parseInt(document.getElementById("mainDoorQty").value, 10) || 0),
     bedroom_door_qty: Math.max(0, parseInt(document.getElementById("bedroomDoorQty").value, 10) || 0),
     toilet_door_qty: Math.max(0, parseInt(document.getElementById("toiletDoorQty").value, 10) || 0),
+    bottom_rate: parsedRate,
     remark: newRemark,
     remark_log: nextLog,
     todo_stage: todo,
@@ -1609,6 +1923,9 @@ clientForm.addEventListener("submit", async (e) => {
     payload.approved = false;
     payload.created_by = currentUser.email;
     payload.hidden_for = [];
+    payload.bottom_rate_edits_used = 0;
+    payload.bottom_rate_edit_allowance = 1;
+    payload.bottom_rate_edit_requested = false;
     ({ error } = await supabaseClient.from("clients").insert([payload]));
   }
   if (error) { msg.textContent = error.message; toast("Save failed: " + error.message, "error"); return; }
@@ -1654,6 +1971,7 @@ function loadForEdit(id) {
   document.getElementById("mainDoorQty").value = c.main_door_qty ?? 0;
   document.getElementById("bedroomDoorQty").value = c.bedroom_door_qty ?? 0;
   document.getElementById("toiletDoorQty").value = c.toilet_door_qty ?? 0;
+  document.getElementById("bottomRate").value = c.bottom_rate ?? "";
   document.getElementById("doneStage").value = c.done_stage || "";
   document.getElementById("followupDate").value = c.followup_date || "";
   document.getElementById("remarkInput").value = c.remark || "";
@@ -1689,6 +2007,7 @@ function resetForm() {
   document.getElementById("mainDoorQty").value = "0";
   document.getElementById("bedroomDoorQty").value = "0";
   document.getElementById("toiletDoorQty").value = "0";
+  document.getElementById("bottomRate").value = "";
   document.getElementById("formMsg").textContent = "";
   document.getElementById("formTitle").textContent = "➕ Add New Client / Project";
   todoSelect.innerHTML = `<option value="">— none —</option>`;
