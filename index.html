@@ -102,6 +102,7 @@ body.print-blocked { display: none !important; }
 #clientsTable tr.not-approved-row:hover { background: #ffe0b2; }
 #clientsTable tr.no-response-row { background: #eceff1; opacity: 0.9; }
 #clientsTable tr.no-response-row:hover { background: #cfd8dc; }
+.masked-val { color: #9c8e82; font-style: italic; }
 
 /* Fixed-height scrollable Remark Log cell */
 #clientsTable td.remark-log-cell {
@@ -832,6 +833,33 @@ function isRowAutoHidden(c) {
   return getRowStatusKey(c) === "no_response";
 }
 
+/* ---- Approved-only columns for non-admin user login ----
+   Shown only when status is "approved" for non-admin users.
+   project_name and project_location are intentionally excluded so they show for all user & admin. */
+const APPROVED_ONLY_USER_COLS = new Set([
+  "contact",
+  "phone",
+  "email",
+  "client_location",
+  "client_address",
+  "project_id",
+  "project_address",
+  "builder_name",
+  "architect",
+  "other_contact"
+]);
+
+function canViewRestrictedColumn(c, col) {
+  if (isAdminUser()) return true;
+  if (!APPROVED_ONLY_USER_COLS.has(col)) return true;
+  return getRowStatusKey(c) === "approved";
+}
+
+function getVisibleColumnValue(c, col, fallback = "") {
+  if (!canViewRestrictedColumn(c, col)) return "—";
+  return c[col] ?? fallback;
+}
+
 function syncExportExcelState(rows) {
   const list = Array.isArray(rows) ? rows : getFilteredClients();
   const pendingCount = list.filter(c => getRowStatusKey(c) === "pending").length;
@@ -942,6 +970,7 @@ function getSafeMapUrl(val) {
 function formatMapLocationCell(val, defaultLabel = "Open Map") {
   const raw = String(val ?? "").trim();
   if (!raw) return "";
+  if (raw === "—") return `<span class="masked-val">—</span>`;
 
   const directUrl = getSafeMapUrl(raw);
   if (directUrl) {
@@ -950,6 +979,12 @@ function formatMapLocationCell(val, defaultLabel = "Open Map") {
 
   const searchUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(raw)}`;
   return `<a class="map-link" href="${escapeHtml(searchUrl)}" target="_blank" rel="noopener noreferrer" title="Search on Google Maps: ${escapeHtml(raw)}">📍 ${escapeHtml(raw)}</a>`;
+}
+
+function formatPlainTextCell(val) {
+  const raw = String(val ?? "");
+  if (raw === "—") return `<span class="masked-val">—</span>`;
+  return escapeHtml(raw);
 }
 
 /* ============ LOAD STAGE MAP ============ */
@@ -1139,17 +1174,21 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
 function fillTemplate(tpl, c) {
   const stage = c.done_stage || "";
   const todo = c.todo_stage || todoForStage(stage) || "";
-  const contactPerson = c.contact || "";
+  const contactPerson = getVisibleColumnValue(c, "contact", "");
   const clientName = c.client_name || c.company || "";
   const siteName = c.project_name || c.company || "";
+  const phoneVal = canViewRestrictedColumn(c, "phone")
+    ? (c.phone || "")
+    : (canViewRestrictedColumn(c, "other_contact") ? (c.other_contact || "") : "");
+  const emailVal = getVisibleColumnValue(c, "email", "");
   const map = {
     "{contact}": contactPerson,
     "{contact_person}": contactPerson,
     "{client_name}": clientName,
     "{site_name}": siteName,
     "{company}": c.company || siteName,
-    "{phone}": c.phone || c.other_contact || "",
-    "{email}": c.email || "",
+    "{phone}": phoneVal,
+    "{email}": emailVal,
     "{stage}": stage,
     "{todo}": todo,
     "{followup}": fmtDate(c.followup_date),
@@ -1239,6 +1278,7 @@ function getCellValueForFilter(c, col) {
   if (["main_door_qty", "bedroom_door_qty", "toilet_door_qty"].includes(col)) {
     return String(c[col] ?? 0);
   }
+  if (!canViewRestrictedColumn(c, col)) return "—";
   return c[col] || "(empty)";
 }
 
@@ -1257,13 +1297,24 @@ function getFilteredClients() {
     const q = globalSearchTerm.trim().toLowerCase();
     list = list.filter(c => {
       const fields = [
-        c.company, c.contact, c.phone, c.email, c.notes,
+        c.company,
+        getVisibleColumnValue(c, "contact", ""),
+        getVisibleColumnValue(c, "phone", ""),
+        getVisibleColumnValue(c, "email", ""),
+        c.notes,
         c.remark, formatRemarkLogSummary(c),
         c.main_door_qty, c.bedroom_door_qty, c.toilet_door_qty,
         c.bottom_rate,
-        c.project_name, c.project_location, c.project_address,
-        c.client_name, c.client_location, c.client_address,
-        c.architect, c.project_id, c.other_contact, c.builder_name,
+        c.project_name,
+        c.project_location,
+        getVisibleColumnValue(c, "project_address", ""),
+        c.client_name,
+        getVisibleColumnValue(c, "client_location", ""),
+        getVisibleColumnValue(c, "client_address", ""),
+        getVisibleColumnValue(c, "architect", ""),
+        getVisibleColumnValue(c, "project_id", ""),
+        getVisibleColumnValue(c, "other_contact", ""),
+        getVisibleColumnValue(c, "builder_name", ""),
         c.done_stage, c.todo_stage || todoForStage(c.done_stage),
         c.assigned_to, getRowStatusLabel(c),
         fmtDate(c.created_at), fmtDate(c.followup_date)
@@ -1682,8 +1733,25 @@ function renderClients(allClients) {
     const notApproved = statusKey === "not_approved";
     const noResponse = statusKey === "no_response";
     const owner = c.assigned_to || "—";
-    const hasEmail = Boolean((c.email || "").trim());
-    const hasPhone = Boolean((c.phone || c.other_contact || "").trim());
+
+    const contactVal = getVisibleColumnValue(c, "contact", "");
+    const phoneVal = getVisibleColumnValue(c, "phone", "");
+    const emailVal = getVisibleColumnValue(c, "email", "");
+    const clientLocVal = getVisibleColumnValue(c, "client_location", "");
+    const clientAddrVal = getVisibleColumnValue(c, "client_address", "");
+    const projectIdVal = getVisibleColumnValue(c, "project_id", "");
+    const projectNameVal = c.project_name || ""; // Always shown for both user & admin
+    const projectLocVal = c.project_location || ""; // Always shown for both user & admin
+    const projectAddrVal = getVisibleColumnValue(c, "project_address", "");
+    const builderVal = getVisibleColumnValue(c, "builder_name", "");
+    const architectVal = getVisibleColumnValue(c, "architect", "");
+    const otherContactVal = getVisibleColumnValue(c, "other_contact", "");
+
+    const hasEmail = Boolean((emailVal && emailVal !== "—") ? String(emailVal).trim() : "");
+    const hasPhone = Boolean(
+      ((phoneVal && phoneVal !== "—") ? String(phoneVal).trim() : "") ||
+      ((otherContactVal && otherContactVal !== "—") ? String(otherContactVal).trim() : "")
+    );
 
     const rowClass = approved
       ? "approved-row"
@@ -1696,19 +1764,19 @@ function renderClients(allClients) {
         <td>${escapeHtml(todo)}</td>
         <td class="${overdue ? "overdue" : ""}">${fmtDate(c.followup_date)}</td>
         <td title="${escapeHtml(c.company || "")}">${escapeHtml(c.company || "")}</td>
-        <td title="${escapeHtml(c.contact || "")}">${escapeHtml(c.contact || "")}</td>
-        <td>${escapeHtml(c.phone || "")}</td>
-        <td title="${escapeHtml(c.email || "")}">${escapeHtml(c.email || "")}</td>
+        <td title="${escapeHtml(contactVal)}">${formatPlainTextCell(contactVal)}</td>
+        <td>${formatPlainTextCell(phoneVal)}</td>
+        <td title="${escapeHtml(emailVal)}">${formatPlainTextCell(emailVal)}</td>
         <td title="${escapeHtml(c.client_name || "")}">${escapeHtml(c.client_name || "")}</td>
-        <td title="${escapeHtml(c.client_location || "")}">${formatMapLocationCell(c.client_location)}</td>
-        <td title="${escapeHtml(c.client_address || "")}">${escapeHtml(c.client_address || "")}</td>
-        <td>${escapeHtml(c.project_id || "")}</td>
-        <td title="${escapeHtml(c.project_name || "")}">${escapeHtml(c.project_name || "")}</td>
-        <td title="${escapeHtml(c.project_location || "")}">${formatMapLocationCell(c.project_location)}</td>
-        <td title="${escapeHtml(c.project_address || "")}">${escapeHtml(c.project_address || "")}</td>
-        <td title="${escapeHtml(c.builder_name || "")}">${escapeHtml(c.builder_name || "")}</td>
-        <td title="${escapeHtml(c.architect || "")}">${escapeHtml(c.architect || "")}</td>
-        <td title="${escapeHtml(c.other_contact || "")}">${escapeHtml(c.other_contact || "")}</td>
+        <td title="${escapeHtml(clientLocVal)}">${formatMapLocationCell(clientLocVal)}</td>
+        <td title="${escapeHtml(clientAddrVal)}">${formatPlainTextCell(clientAddrVal)}</td>
+        <td>${formatPlainTextCell(projectIdVal)}</td>
+        <td title="${escapeHtml(projectNameVal)}">${escapeHtml(projectNameVal)}</td>
+        <td title="${escapeHtml(projectLocVal)}">${formatMapLocationCell(projectLocVal)}</td>
+        <td title="${escapeHtml(projectAddrVal)}">${formatPlainTextCell(projectAddrVal)}</td>
+        <td title="${escapeHtml(builderVal)}">${formatPlainTextCell(builderVal)}</td>
+        <td title="${escapeHtml(architectVal)}">${formatPlainTextCell(architectVal)}</td>
+        <td title="${escapeHtml(otherContactVal)}">${formatPlainTextCell(otherContactVal)}</td>
         <td style="text-align:center;">${escapeHtml(c.main_door_qty ?? 0)}</td>
         <td style="text-align:center;">${escapeHtml(c.bedroom_door_qty ?? 0)}</td>
         <td style="text-align:center;">${escapeHtml(c.toilet_door_qty ?? 0)}</td>
@@ -1988,19 +2056,19 @@ exportExcelBtn.addEventListener("click", () => {
     "To-Do": c.todo_stage || todoForStage(c.done_stage) || "",
     "Follow-up Date": fmtDate(c.followup_date),
     "Company/Project": c.company || "",
-    "Contact Person": c.contact || "",
-    "Phone": c.phone || "",
-    "Email": c.email || "",
+    "Contact Person": getVisibleColumnValue(c, "contact", ""),
+    "Phone": getVisibleColumnValue(c, "phone", ""),
+    "Email": getVisibleColumnValue(c, "email", ""),
     "Client Name": c.client_name || "",
-    "Client Location": c.client_location || "",
-    "Client Address": c.client_address || "",
-    "Project ID": c.project_id || "",
+    "Client Location": getVisibleColumnValue(c, "client_location", ""),
+    "Client Address": getVisibleColumnValue(c, "client_address", ""),
+    "Project ID": getVisibleColumnValue(c, "project_id", ""),
     "Project Name": c.project_name || "",
     "Project Location": c.project_location || "",
-    "Project Address": c.project_address || "",
-    "Builder Name": c.builder_name || "",
-    "Architect": c.architect || "",
-    "Other Contact": c.other_contact || "",
+    "Project Address": getVisibleColumnValue(c, "project_address", ""),
+    "Builder Name": getVisibleColumnValue(c, "builder_name", ""),
+    "Architect": getVisibleColumnValue(c, "architect", ""),
+    "Other Contact": getVisibleColumnValue(c, "other_contact", ""),
     "Main Door Qty": c.main_door_qty ?? 0,
     "Bedroom Door Qty": c.bedroom_door_qty ?? 0,
     "Toilet Door Qty": c.toilet_door_qty ?? 0,
@@ -2029,17 +2097,18 @@ exportExcelBtn.addEventListener("click", () => {
 function buildCapturedContextLine(c) {
   const clientName = c.client_name || c.company || "";
   const siteName = c.project_name || c.company || "";
-  const contactPerson = c.contact || "";
+  const contactPerson = getVisibleColumnValue(c, "contact", "");
   const parts = [];
   if (clientName) parts.push(`Client: ${clientName}`);
   if (siteName) parts.push(`Site: ${siteName}`);
-  if (contactPerson) parts.push(`Contact Person: ${contactPerson}`);
+  if (contactPerson && contactPerson !== "—") parts.push(`Contact Person: ${contactPerson}`);
   return parts.join(" | ");
 }
 
 function openEmail(id) {
   const c = currentClients.find(x => x.id === id);
-  if (!c || !c.email) return;
+  const emailVal = c ? getVisibleColumnValue(c, "email", "") : "";
+  if (!c || !emailVal || emailVal === "—") return;
   const stage = c.done_stage || "";
   const tpl = emailForStage(stage);
   const contextLine = buildCapturedContextLine(c);
@@ -2051,7 +2120,7 @@ function openEmail(id) {
     ? `${filledBody}\n\n---\nCaptured Details: ${contextLine}`
     : filledBody;
   window.open(
-    `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(c.email)}&su=${subject}&body=${encodeURIComponent(bodyWithHeader)}`,
+    `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(emailVal)}&su=${subject}&body=${encodeURIComponent(bodyWithHeader)}`,
     "_blank"
   );
 }
@@ -2059,7 +2128,11 @@ function openEmail(id) {
 function openWhatsApp(id) {
   const c = currentClients.find(x => x.id === id);
   if (!c) return;
-  const rawPhone = c.phone || c.other_contact || "";
+  const phoneVal = getVisibleColumnValue(c, "phone", "");
+  const otherVal = getVisibleColumnValue(c, "other_contact", "");
+  const rawPhone = (phoneVal && phoneVal !== "—")
+    ? phoneVal
+    : ((otherVal && otherVal !== "—") ? otherVal : "");
   if (!rawPhone) return;
   const stage = c.done_stage || "";
   const tpl = waForStage(stage);
