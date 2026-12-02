@@ -42,17 +42,22 @@ body.print-blocked { display: none !important; }
 
 .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 2000; align-items: center; justify-content: center; padding: 16px; }
 .modal-backdrop.open { display: flex; }
-.modal-card { background: #fff; border-radius: 12px; width: 100%; max-width: 390px; padding: 26px 28px; box-shadow: 0 14px 40px rgba(0,0,0,.3); border-top: 4px solid #6b4226; }
+.modal-card { background: #fff; border-radius: 12px; width: 100%; max-width: 440px; padding: 26px 28px; box-shadow: 0 14px 40px rgba(0,0,0,.3); border-top: 4px solid #6b4226; max-height: 90vh; overflow-y: auto; }
 .modal-card h3 { color: #3a2a1e; font-size: 18px; margin-bottom: 6px; }
 .modal-card p.modal-sub { color: #777; font-size: 13px; margin-bottom: 16px; }
-.modal-card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #52321c; margin-bottom: 12px; }
+.modal-card label.field-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: #52321c; margin-bottom: 12px; }
 .modal-card input, .modal-card select { width: 100%; padding: 11px 12px; border: 1px solid #d0c8c0; border-radius: 8px; font-size: 14px; background: #fdfbf9; }
 .modal-card input:focus, .modal-card select:focus { outline: none; border-color: #6b4226; background: #fff; }
-.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
 .modal-btn-cancel { background: #ede4da; color: #52321c; border: none; padding: 10px 18px; border-radius: 7px; font-weight: 700; font-size: 13px; cursor: pointer; }
 .modal-btn-save { background: #6b4226; color: #fff; border: none; padding: 10px 20px; border-radius: 7px; font-weight: 700; font-size: 13px; cursor: pointer; }
 .modal-btn-save:hover { background: #52321c; }
 .modal-btn-save:disabled { background: #b8a898; cursor: not-allowed; }
+
+.multi-owner-box { border: 1px solid #d0c8c0; border-radius: 8px; padding: 10px 12px; background: #fdfbf9; max-height: 170px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.multi-owner-item { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: #2b2320; cursor: pointer; padding: 3px 4px; border-radius: 4px; }
+.multi-owner-item:hover { background: #f3ece4; }
+.multi-owner-item input { width: auto; margin: 0; cursor: pointer; }
 
 .tabs { display: flex; gap: 2px; background: #fff; padding: 0 24px; border-bottom: 1px solid #e5ddd5; position: sticky; top: 63px; z-index: 40; overflow-x: auto; }
 .tab-btn { background: none; border: none; padding: 15px 22px; cursor: pointer; font-size: 14px; color: #6b5d52; border-bottom: 3px solid transparent; font-weight: 500; white-space: nowrap; }
@@ -91,7 +96,7 @@ body.print-blocked { display: none !important; }
 .result-count { font-size: 13px; color: #6b5d52; font-weight: 600; }
 
 .table-wrap { overflow-x: auto; overflow-y: visible; background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 2px 14px rgba(107,66,38,.08); }
-#clientsTable { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 2960px; }
+#clientsTable { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 3100px; }
 #clientsTable td { padding: 8px 9px; border-bottom: 1px solid #ede4da; text-align: left; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 #clientsTable th { padding: 10px 9px; border-bottom: 1px solid #ede4da; text-align: left; white-space: nowrap; background: #f3ece4; font-weight: 700; color: #52321c; position: sticky; top: 0; user-select: none; overflow: visible; z-index: 20; }
 #clientsTable tbody tr:hover { background: #faf6f1; }
@@ -211,7 +216,7 @@ body.print-blocked { display: none !important; }
 
 .client-form { max-width: 920px; background: #fff; padding: 28px; border-radius: 12px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 2px 14px rgba(107,66,38,.08); border-top: 3px solid #a67c52; }
 .form-section-title { font-size: 14px; font-weight: 700; color: #6b4226; text-transform: uppercase; letter-spacing: .6px; border-bottom: 1px solid #ede4da; padding-bottom: 6px; margin-top: 4px; }
-.client-form label { display: flex; flex-direction: column; font-size: 14px; gap: 6px; color: #52321c; font-weight: 600; }
+.client-form label.form-field { display: flex; flex-direction: column; font-size: 14px; gap: 6px; color: #52321c; font-weight: 600; }
 .client-form input, .client-form select, .client-form textarea { padding: 11px 12px; border: 1px solid #d0c8c0; border-radius: 7px; font-size: 14px; font-family: inherit; background: #fdfbf9; }
 .client-form input:focus, .client-form select:focus, .client-form textarea:focus { outline: none; border-color: #6b4226; box-shadow: 0 0 0 3px rgba(107,66,38,.1); background: #fff; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -242,6 +247,21 @@ body.print-blocked { display: none !important; }
 #stageManageTable .row-save { background: #1a73e8; color: #fff; border: none; padding: 6px 12px; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 700; margin-right: 4px; }
 .save-all-btn { background: #6b4226; color: #fff; border: none; padding: 13px 28px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 15px; margin-top: 18px; }
 .save-all-btn:hover { background: #52321c; }
+
+/* Master Column Permissions Tab */
+.col-perm-card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 18px; box-shadow: 0 2px 14px rgba(107,66,38,.08); border-top: 3px solid #6b4226; }
+.col-perm-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #ede4da; }
+.col-perm-owner { font-size: 15px; font-weight: 700; color: #3a2a1e; }
+.col-perm-owner span.role-pill { font-size: 11px; background: #f3ece4; color: #6b4226; padding: 3px 9px; border-radius: 12px; margin-left: 8px; text-transform: uppercase; }
+.col-perm-quick-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.col-perm-mini-btn { background: #ede4da; color: #52321c; border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.col-perm-mini-btn:hover { background: #dfd1c2; }
+.col-perm-mini-btn.save-owner { background: #2d8e47; color: #fff; }
+.col-perm-mini-btn.save-owner:hover { background: #247239; }
+.col-perm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 8px 12px; }
+.col-perm-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #2b2320; background: #faf6f1; padding: 7px 10px; border-radius: 6px; border: 1px solid #ede4da; cursor: pointer; }
+.col-perm-check:hover { background: #f3ece4; }
+.col-perm-check input { width: auto; margin: 0; cursor: pointer; }
 
 #toastContainer { position: fixed; top: 80px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
 .toast { background: #3a2a1e; color: #fff; padding: 13px 20px; border-radius: 8px; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.28); animation: slideIn .3s ease; max-width: 340px; }
@@ -291,6 +311,7 @@ body.print-blocked { display: none !important; }
     <button class="tab-btn" data-tab="clients">👥 Clients</button>
     <button class="tab-btn" data-tab="addClient" id="addClientTabBtn" style="display:none;">➕ Add / Edit Client</button>
     <button class="tab-btn" data-tab="manageStages">⚙️ Manage Stages</button>
+    <button class="tab-btn" data-tab="columnPermissions" id="colPermTabBtn" style="display:none;">🔐 Column Permissions</button>
   </nav>
 
   <section id="tab-dashboard" class="tab-panel active">
@@ -347,15 +368,17 @@ body.print-blocked { display: none !important; }
             <th data-col="builder_name"><div class="th-inner">Builder Name <button type="button" class="filter-btn" data-col="builder_name">▾</button></div></th>
             <th data-col="architect"><div class="th-inner">Architect <button type="button" class="filter-btn" data-col="architect">▾</button></div></th>
             <th data-col="other_contact"><div class="th-inner">Other Contact <button type="button" class="filter-btn" data-col="other_contact">▾</button></div></th>
-            <th data-col="main_door_qty"><div class="th-inner">Main Door Qty <button type="button" class="filter-btn" data-col="main_door_qty">▾</button></div></th>
-            <th data-col="bedroom_door_qty"><div class="th-inner">Bedroom Door Qty <button type="button" class="filter-btn" data-col="bedroom_door_qty">▾</button></div></th>
-            <th data-col="toilet_door_qty"><div class="th-inner">Toilet Door Qty <button type="button" class="filter-btn" data-col="toilet_door_qty">▾</button></div></th>
+            <th data-col="ad_door"><div class="th-inner">AD Door <button type="button" class="filter-btn" data-col="ad_door">▾</button></div></th>
+            <th data-col="lifts"><div class="th-inner">Lifts <button type="button" class="filter-btn" data-col="lifts">▾</button></div></th>
+            <th data-col="generators"><div class="th-inner">Generators <button type="button" class="filter-btn" data-col="generators">▾</button></div></th>
+            <th data-col="tiles"><div class="th-inner">Tiles <button type="button" class="filter-btn" data-col="tiles">▾</button></div></th>
+            <th data-col="wooden_flooring"><div class="th-inner">Wooden Flooring <button type="button" class="filter-btn" data-col="wooden_flooring">▾</button></div></th>
             <th data-col="bottom_rate"><div class="th-inner">Bottom Rate <button type="button" class="filter-btn" data-col="bottom_rate">▾</button></div></th>
             <th data-col="remark"><div class="th-inner">Remark <button type="button" class="filter-btn" data-col="remark">▾</button></div></th>
             <th data-col="remark_log"><div class="th-inner">Remark Log <button type="button" class="filter-btn" data-col="remark_log">▾</button></div></th>
-            <th data-col="assigned_to"><div class="th-inner">Owner <button type="button" class="filter-btn" data-col="assigned_to">▾</button></div></th>
+            <th data-col="assigned_to"><div class="th-inner">Owners <button type="button" class="filter-btn" data-col="assigned_to">▾</button></div></th>
             <th data-col="approved"><div class="th-inner">Status <button type="button" class="filter-btn" data-col="approved">▾</button></div></th>
-            <th>Actions</th>
+            <th data-col="actions">Actions</th>
           </tr>
         </thead>
         <tbody></tbody>
@@ -370,76 +393,84 @@ body.print-blocked { display: none !important; }
 
       <div class="form-section-title">Primary Lead & Contact</div>
       <div class="form-row">
-        <label>Company / Project Name *
+        <label class="form-field">Company / Project Name *
           <input type="text" id="companyName" required placeholder="e.g. Skyline Apartments" />
         </label>
-        <label>Contact Person *
+        <label class="form-field">Contact Person *
           <input type="text" id="contactPerson" required placeholder="e.g. Mr. Sharma" />
         </label>
       </div>
       <div class="form-row-3">
-        <label>Phone
+        <label class="form-field">Phone
           <input type="tel" id="phone" placeholder="e.g. 9876543210" />
         </label>
-        <label>Email
+        <label class="form-field">Email
           <input type="email" id="email" placeholder="name@company.com" />
         </label>
-        <label>Other Contact
+        <label class="form-field">Other Contact
           <input type="text" id="otherContact" placeholder="Alt phone / email / person" />
         </label>
       </div>
 
       <div class="form-section-title">Client Details</div>
       <div class="form-row-3">
-        <label>Client Name
+        <label class="form-field">Client Name
           <input type="text" id="clientName" placeholder="e.g. Skyline Developers Pvt Ltd" />
         </label>
-        <label>Client Location (Google Maps Link or Area)
+        <label class="form-field">Client Location (Google Maps Link or Area)
           <input type="text" id="clientLocation" placeholder="https://maps.app.goo.gl/... or Baner, Pune" />
         </label>
-        <label>Client Address
+        <label class="form-field">Client Address
           <input type="text" id="clientAddress" placeholder="Full client office/billing address" />
         </label>
       </div>
 
       <div class="form-section-title">Project & Site Details</div>
       <div class="form-row-3">
-        <label>Project ID
+        <label class="form-field">Project ID
           <input type="text" id="projectId" placeholder="e.g. PRJ-2026-014" />
         </label>
-        <label>Project Name (Site Name)
+        <label class="form-field">Project Name (Site Name)
           <input type="text" id="projectName" placeholder="e.g. Skyline Tower B" />
         </label>
-        <label>Project Location (Google Maps Link or Area)
+        <label class="form-field">Project Location (Google Maps Link or Area)
           <input type="text" id="projectLocation" placeholder="https://maps.app.goo.gl/... or Wakad, Pune" />
         </label>
       </div>
       <div class="form-row-3">
-        <label>Project Address
+        <label class="form-field">Project Address
           <input type="text" id="projectAddress" placeholder="Site street / survey / landmark" />
         </label>
-        <label>Builder Name
+        <label class="form-field">Builder Name
           <input type="text" id="builderName" placeholder="e.g. Apex Builders" />
         </label>
-        <label>Architect
+        <label class="form-field">Architect
           <input type="text" id="architect" placeholder="e.g. Studio Design & Co." />
         </label>
       </div>
 
-      <div class="form-section-title">Door Quantities & Commercial Rate</div>
-      <div class="form-row-3">
-        <label>Main Door Qty
-          <input type="number" id="mainDoorQty" min="0" step="1" value="0" />
+      <div class="form-section-title" id="productSpecsSectionTitle">Product Specifications & Commercial Rate (Admin Managed)</div>
+      <div class="form-row-3" id="productSpecsRow1">
+        <label class="form-field">AD Door
+          <input type="text" id="adDoor" placeholder="e.g. 12 nos / Fire rated" />
         </label>
-        <label>Bedroom Door Qty
-          <input type="number" id="bedroomDoorQty" min="0" step="1" value="0" />
+        <label class="form-field">Lifts
+          <input type="text" id="lifts" placeholder="e.g. 4 passenger lifts" />
         </label>
-        <label>Toilet Door Qty
-          <input type="number" id="toiletDoorQty" min="0" step="1" value="0" />
+        <label class="form-field">Generators
+          <input type="text" id="generators" placeholder="e.g. 2 x 250 kVA DG" />
+        </label>
+      </div>
+      <div class="form-row" id="productSpecsRow2">
+        <label class="form-field">Tiles
+          <input type="text" id="tiles" placeholder="e.g. 800x1600 vitrified / wall" />
+        </label>
+        <label class="form-field">Wooden Flooring
+          <input type="text" id="woodenFlooring" placeholder="e.g. 12mm laminate / SPC" />
         </label>
       </div>
       <div class="form-row">
-        <label>Bottom Rate
+        <label class="form-field">Bottom Rate
           <input type="number" id="bottomRate" min="0" step="0.01" placeholder="e.g. 4500" />
         </label>
         <div></div>
@@ -447,32 +478,33 @@ body.print-blocked { display: none !important; }
 
       <div class="form-section-title">Pipeline, Follow-up & Remarks</div>
       <div class="form-row">
-        <label>Stage *
+        <label class="form-field">Stage *
           <select id="doneStage" required></select>
         </label>
-        <label>To-Do <span style="font-weight:400;color:#8a7565;font-size:12px">(auto-fills, editable)</span>
+        <label class="form-field">To-Do <span style="font-weight:400;color:#8a7565;font-size:12px">(auto-fills, editable)</span>
           <select id="todoStage"></select>
         </label>
       </div>
 
       <div class="form-row" id="ownerRow" style="display:none;">
-        <label>Owner (Assigned To)
-          <select id="assignedToSelect"></select>
-        </label>
+        <div class="form-field" style="display:flex;flex-direction:column;gap:6px;font-size:14px;color:#52321c;font-weight:600;">
+          <span>Owners (Assigned To — Select One or Multiple)</span>
+          <div id="formOwnersChecklist" class="multi-owner-box"></div>
+        </div>
         <div></div>
       </div>
 
-      <label>Follow-up Date
+      <label class="form-field">Follow-up Date
         <input type="date" id="followupDate" />
       </label>
-      <label>Remark (Current Remark — logged automatically to history)
+      <label class="form-field">Remark (Current Remark — logged automatically to history)
         <input type="text" id="remarkInput" placeholder="e.g. Sample door approved, revision in main door size" />
       </label>
       <div id="remarkLogWrap" style="display:none;">
-        <label>Previous Remarks Log</label>
+        <label class="form-field">Previous Remarks Log</label>
         <div id="remarkLogHistory" class="remark-history-box"></div>
       </div>
-      <label>Project Notes
+      <label class="form-field">Project Notes
         <textarea id="notes" rows="2" placeholder="e.g. 12 teak veneer doors, site visit done…"></textarea>
       </label>
       <div class="form-actions">
@@ -515,6 +547,15 @@ body.print-blocked { display: none !important; }
     </table>
     <button type="button" id="saveAllStagesBtn" class="save-all-btn">💾 Save All Changes</button>
   </section>
+
+  <section id="tab-columnPermissions" class="tab-panel">
+    <h2>🔐 Master Tab — Owner Column Visibility</h2>
+    <p style="color:#6b5d52;margin-bottom:16px;font-size:14px">
+      Select which columns are displayed in the <b>Clients</b> table for each owner login. Unchecked columns are hidden for that owner's view.
+    </p>
+    <div id="columnPermissionsContainer"></div>
+    <button type="button" id="saveAllColPermsBtn" class="save-all-btn">💾 Save All Owner Column Settings</button>
+  </section>
 </div>
 
 <div id="changePasswordModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pwdModalTitle">
@@ -522,13 +563,13 @@ body.print-blocked { display: none !important; }
     <h3 id="pwdModalTitle">🔑 Change Password</h3>
     <p class="modal-sub">Enter your current password and set a new one (minimum 6 characters).</p>
     <form id="changePasswordForm">
-      <label>Current Password
+      <label class="field-label">Current Password
         <input type="password" id="currentPasswordInput" autocomplete="current-password" required placeholder="Enter current password" />
       </label>
-      <label>New Password
+      <label class="field-label">New Password
         <input type="password" id="newPasswordInput" autocomplete="new-password" minlength="6" required placeholder="Enter new password" />
       </label>
-      <label>Confirm New Password
+      <label class="field-label">Confirm New Password
         <input type="password" id="confirmPasswordInput" autocomplete="new-password" minlength="6" required placeholder="Re-enter new password" />
       </label>
       <p id="passwordModalError" class="error"></p>
@@ -540,18 +581,19 @@ body.print-blocked { display: none !important; }
   </div>
 </div>
 
-<!-- REASSIGN MODAL (admin only) -->
+<!-- REASSIGN MODAL (admin only, supports multiple owners) -->
 <div id="reassignModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reassignTitle">
   <div class="modal-card">
-    <h3 id="reassignTitle">↪ Reassign Client</h3>
-    <p class="modal-sub">Pick a new owner. This will remove the "Not Approved" status and make the client visible to the new owner.</p>
-    <label>New Owner
-      <select id="reassignOwnerSelect"></select>
-    </label>
+    <h3 id="reassignTitle">↪ Reassign Client Owners</h3>
+    <p class="modal-sub">Select one or more owners. This will remove the "Not Approved" status and make the client visible to each selected owner.</p>
+    <div style="margin-bottom:12px;">
+      <div style="font-size:13px;font-weight:600;color:#52321c;margin-bottom:6px;">Assigned Owners</div>
+      <div id="reassignOwnersChecklist" class="multi-owner-box"></div>
+    </div>
     <p id="reassignError" class="error"></p>
     <div class="modal-actions">
       <button type="button" id="cancelReassignBtn" class="modal-btn-cancel">Cancel</button>
-      <button type="button" id="confirmReassignBtn" class="modal-btn-save">Reassign</button>
+      <button type="button" id="confirmReassignBtn" class="modal-btn-save">Save Owners</button>
     </div>
   </div>
 </div>
@@ -646,6 +688,39 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 
 const ADMIN_EMAIL = "salesreviewmanagement@gmail.com";
 const AUTO_HIDE_DAYS = 14;
+const COL_PERM_STORAGE_KEY = "srm_doors_owner_column_permissions_v1";
+
+const ALL_CLIENT_COLUMNS = [
+  { key: "created_at", label: "Date Added" },
+  { key: "done_stage", label: "Stage" },
+  { key: "todo_stage", label: "To-Do" },
+  { key: "followup_date", label: "Follow-up Date" },
+  { key: "company", label: "Company / Project" },
+  { key: "contact", label: "Contact Person" },
+  { key: "phone", label: "Phone" },
+  { key: "email", label: "Email" },
+  { key: "client_name", label: "Client Name" },
+  { key: "client_location", label: "Client Location" },
+  { key: "client_address", label: "Client Address" },
+  { key: "project_id", label: "Project ID" },
+  { key: "project_name", label: "Project Name" },
+  { key: "project_location", label: "Project Location" },
+  { key: "project_address", label: "Project Address" },
+  { key: "builder_name", label: "Builder Name" },
+  { key: "architect", label: "Architect" },
+  { key: "other_contact", label: "Other Contact" },
+  { key: "ad_door", label: "AD Door" },
+  { key: "lifts", label: "Lifts" },
+  { key: "generators", label: "Generators" },
+  { key: "tiles", label: "Tiles" },
+  { key: "wooden_flooring", label: "Wooden Flooring" },
+  { key: "bottom_rate", label: "Bottom Rate" },
+  { key: "remark", label: "Remark" },
+  { key: "remark_log", label: "Remark Log" },
+  { key: "assigned_to", label: "Owners" },
+  { key: "approved", label: "Status" },
+  { key: "actions", label: "Actions" }
+];
 
 /* ============ STATE ============ */
 let stageMap = [];
@@ -657,6 +732,8 @@ let currentClients = [];
 let currentUser = null;
 let currentRole = "salesperson";
 let knownUsers = [];
+let ownerColumnPermissions = {}; // { [email]: string[] of allowed column keys }
+let colPermTableMissing = false;
 
 let activeFilters = {};
 let globalSearchTerm = "";
@@ -722,11 +799,12 @@ const confirmPasswordInput = document.getElementById("confirmPasswordInput");
 const passwordModalError = document.getElementById("passwordModalError");
 const savePasswordBtn = document.getElementById("savePasswordBtn");
 const addClientTabBtn = document.getElementById("addClientTabBtn");
+const colPermTabBtn = document.getElementById("colPermTabBtn");
 const ownerRow = document.getElementById("ownerRow");
-const assignedToSelect = document.getElementById("assignedToSelect");
+const formOwnersChecklist = document.getElementById("formOwnersChecklist");
 
 const reassignModal = document.getElementById("reassignModal");
-const reassignOwnerSelect = document.getElementById("reassignOwnerSelect");
+const reassignOwnersChecklist = document.getElementById("reassignOwnersChecklist");
 const reassignError = document.getElementById("reassignError");
 const cancelReassignBtn = document.getElementById("cancelReassignBtn");
 const confirmReassignBtn = document.getElementById("confirmReassignBtn");
@@ -769,6 +847,19 @@ function syncFormDeleteButtonVisibility() {
   const id = document.getElementById("clientId").value;
   formDeleteBtn.style.display = (isAdminUser() && id) ? "inline-flex" : "none";
 }
+function syncAdminOnlyFormFields() {
+  const admin = isAdminUser();
+  const titleEl = document.getElementById("productSpecsSectionTitle");
+  const r1 = document.getElementById("productSpecsRow1");
+  const r2 = document.getElementById("productSpecsRow2");
+  if (titleEl) titleEl.style.display = admin ? "block" : "none";
+  if (r1) r1.style.display = admin ? "grid" : "none";
+  if (r2) r2.style.display = admin ? "grid" : "none";
+  ["adDoor", "lifts", "generators", "tiles", "woodenFlooring"].forEach(inpId => {
+    const inp = document.getElementById(inpId);
+    if (inp) inp.disabled = !admin;
+  });
+}
 function parseRemarkLog(rawLog) {
   if (Array.isArray(rawLog)) return rawLog;
   if (typeof rawLog === "string" && rawLog.trim()) {
@@ -785,6 +876,150 @@ function formatRemarkLogSummary(c) {
   return logs
     .map(item => `[${fmtDateTime(item.at)}] ${item.text || ""}${item.by ? ` (${item.by})` : ""}`)
     .join(" | ");
+}
+
+/* ---- Multi-Owner Helpers ---- */
+function getAssignedOwners(c) {
+  const list = [];
+  if (Array.isArray(c.assigned_owners)) {
+    c.assigned_owners.forEach(e => {
+      const clean = String(e || "").trim().toLowerCase();
+      if (clean && !list.includes(clean)) list.push(clean);
+    });
+  } else if (typeof c.assigned_owners === "string" && c.assigned_owners.trim()) {
+    try {
+      const parsed = JSON.parse(c.assigned_owners);
+      if (Array.isArray(parsed)) {
+        parsed.forEach(e => {
+          const clean = String(e || "").trim().toLowerCase();
+          if (clean && !list.includes(clean)) list.push(clean);
+        });
+      }
+    } catch {
+      c.assigned_owners.split(",").forEach(part => {
+        const clean = part.trim().toLowerCase();
+        if (clean && !list.includes(clean)) list.push(clean);
+      });
+    }
+  }
+  if (c.assigned_to) {
+    String(c.assigned_to).split(",").forEach(part => {
+      const clean = part.trim().toLowerCase();
+      if (clean && !list.includes(clean)) list.push(clean);
+    });
+  }
+  return list;
+}
+
+function formatOwnersDisplay(c) {
+  const owners = getAssignedOwners(c);
+  return owners.length ? owners.join(", ") : "—";
+}
+
+function isUserAssignedToClient(c, email) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!cleanEmail) return false;
+  return getAssignedOwners(c).includes(cleanEmail);
+}
+
+/* ---- Owner Column Visibility Permissions ---- */
+function getDefaultColumnKeys() {
+  return ALL_CLIENT_COLUMNS.map(col => col.key);
+}
+
+function loadLocalColumnPermissions() {
+  try {
+    const raw = localStorage.getItem(COL_PERM_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === "object") ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalColumnPermissions(mapObj) {
+  try {
+    localStorage.setItem(COL_PERM_STORAGE_KEY, JSON.stringify(mapObj));
+  } catch { /* ignore */ }
+}
+
+async function loadOwnerColumnPermissions() {
+  const localMap = loadLocalColumnPermissions();
+  ownerColumnPermissions = { ...localMap };
+
+  const { data, error } = await supabaseClient
+    .from("owner_column_permissions")
+    .select("owner_email, allowed_columns");
+
+  if (error) {
+    colPermTableMissing = true;
+    return;
+  }
+
+  colPermTableMissing = false;
+  (data || []).forEach(row => {
+    const email = String(row.owner_email || "").trim().toLowerCase();
+    if (!email) return;
+    if (Array.isArray(row.allowed_columns)) {
+      ownerColumnPermissions[email] = row.allowed_columns.map(String);
+    }
+  });
+  saveLocalColumnPermissions(ownerColumnPermissions);
+}
+
+function getAllowedColumnsForUser(email) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (cleanEmail === ADMIN_EMAIL.toLowerCase()) {
+    return getDefaultColumnKeys();
+  }
+  const configured = ownerColumnPermissions[cleanEmail];
+  if (Array.isArray(configured)) {
+    return configured;
+  }
+  return getDefaultColumnKeys();
+}
+
+function isColumnVisibleForCurrentUser(colKey) {
+  if (isAdminUser()) return true;
+  const allowed = getAllowedColumnsForUser(currentUser?.email);
+  return allowed.includes(colKey);
+}
+
+function applyColumnVisibilityToTable() {
+  const allKeys = ALL_CLIENT_COLUMNS.map(c => c.key);
+  allKeys.forEach(colKey => {
+    const show = isColumnVisibleForCurrentUser(colKey);
+    const th = theadRow.querySelector(`th[data-col="${colKey}"]`);
+    if (th) th.style.display = show ? "" : "none";
+    document.querySelectorAll(`#clientsTable tbody td[data-col="${colKey}"]`).forEach(td => {
+      td.style.display = show ? "" : "none";
+    });
+  });
+}
+
+function renderOwnerChecklist(containerEl, selectedEmails = []) {
+  const selSet = new Set((selectedEmails || []).map(e => String(e).trim().toLowerCase()));
+  if (!knownUsers.length) {
+    containerEl.innerHTML = `<div style="font-size:12px;color:#777;">No users found</div>`;
+    return;
+  }
+  containerEl.innerHTML = knownUsers.map(u => {
+    const checked = selSet.has(u.email) ? "checked" : "";
+    const roleTag = u.role === "admin" ? " (admin)" : "";
+    return `
+      <label class="multi-owner-item">
+        <input type="checkbox" value="${escapeHtml(u.email)}" ${checked} />
+        <span>${escapeHtml(u.email)}${escapeHtml(roleTag)}</span>
+      </label>
+    `;
+  }).join("");
+}
+
+function getCheckedOwnersFromContainer(containerEl) {
+  return [...containerEl.querySelectorAll('input[type="checkbox"]:checked')]
+    .map(cb => String(cb.value || "").trim().toLowerCase())
+    .filter(Boolean);
 }
 
 /* ---- Hidden-for logic (NOT APPROVED) ---- */
@@ -833,10 +1068,7 @@ function isRowAutoHidden(c) {
   return getRowStatusKey(c) === "no_response";
 }
 
-/* ---- Approved-only columns for non-admin user login ----
-   Shown only when status is "approved" for non-admin users.
-   project_name stays visible for all user & admin across all statuses.
-   admin sees all columns for all statuses. */
+/* ---- Approved-only columns for non-admin user login ---- */
 const APPROVED_ONLY_USER_COLS = new Set([
   "contact",
   "phone",
@@ -905,7 +1137,7 @@ function formatBottomRateDisplay(val) {
   return String(val);
 }
 
-/* ---- Known users (for Owner dropdown + Reassign modal, admin only) ---- */
+/* ---- Known users ---- */
 async function loadKnownUsers() {
   const { data, error } = await supabaseClient
     .from("profiles")
@@ -922,34 +1154,6 @@ async function loadKnownUsers() {
     rows.unshift({ email: ADMIN_EMAIL, role: "admin" });
   }
   knownUsers = rows;
-}
-
-function populateOwnerDropdown(selectedEmail) {
-  if (!knownUsers.length) {
-    assignedToSelect.innerHTML = `<option value="">— no users found —</option>`;
-    return;
-  }
-  const current = (selectedEmail || "").trim().toLowerCase();
-  const opts = knownUsers.map(u => {
-    const sel = u.email === current ? "selected" : "";
-    const label = u.role === "admin" ? `${u.email} (admin)` : u.email;
-    return `<option value="${escapeHtml(u.email)}" ${sel}>${escapeHtml(label)}</option>`;
-  }).join("");
-  assignedToSelect.innerHTML = opts;
-}
-
-function populateReassignDropdown(selectedEmail) {
-  if (!knownUsers.length) {
-    reassignOwnerSelect.innerHTML = `<option value="">— no users found —</option>`;
-    return;
-  }
-  const current = (selectedEmail || "").trim().toLowerCase();
-  const opts = knownUsers.map(u => {
-    const sel = u.email === current ? "selected" : "";
-    const label = u.role === "admin" ? `${u.email} (admin)` : u.email;
-    return `<option value="${escapeHtml(u.email)}" ${sel}>${escapeHtml(label)}</option>`;
-  }).join("");
-  reassignOwnerSelect.innerHTML = opts;
 }
 
 /* ============ MAP LINK HELPERS ============ */
@@ -1138,17 +1342,25 @@ async function showApp(user) {
   const { data: profile } = await supabaseClient
     .from("profiles").select("role").eq("id", user.id).single();
   currentRole = profile?.role || "salesperson";
-  document.getElementById("userRole").textContent = isAdminUser() ? "ADMIN" : currentRole;
+  const admin = isAdminUser();
+  document.getElementById("userRole").textContent = admin ? "ADMIN" : currentRole;
 
-  addClientTabBtn.style.display = isAdminUser() ? "inline-block" : "none";
-  ownerRow.style.display = isAdminUser() ? "grid" : "none";
+  addClientTabBtn.style.display = admin ? "inline-block" : "none";
+  colPermTabBtn.style.display = admin ? "inline-block" : "none";
+  ownerRow.style.display = admin ? "grid" : "none";
 
+  syncAdminOnlyFormFields();
   syncFormDeleteButtonVisibility();
 
   loginScreen.classList.remove("active");
   appScreen.classList.add("active");
 
   await loadKnownUsers();
+  await loadOwnerColumnPermissions();
+  if (admin) {
+    renderOwnerChecklist(formOwnersChecklist, [currentUser.email]);
+    renderColumnPermissionsTab();
+  }
   await loadStageMap();
   await refreshAll();
 }
@@ -1165,11 +1377,124 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
       toast("Only admin can add or edit clients", "error");
       return;
     }
+    if (btn.dataset.tab === "columnPermissions" && !isAdminUser()) {
+      toast("Only admin can manage column permissions", "error");
+      return;
+    }
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
     document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "columnPermissions" && isAdminUser()) {
+      renderColumnPermissionsTab();
+    }
   });
+});
+
+/* ============ MASTER TAB: COLUMN PERMISSIONS ============ */
+function renderColumnPermissionsTab() {
+  const container = document.getElementById("columnPermissionsContainer");
+  if (!container) return;
+
+  const nonAdminUsers = knownUsers.filter(u => u.email !== ADMIN_EMAIL.toLowerCase());
+  const ownersToShow = nonAdminUsers.length ? nonAdminUsers : knownUsers;
+
+  if (!ownersToShow.length) {
+    container.innerHTML = `<div class="col-perm-card"><p class="empty-row">No owner accounts found.</p></div>`;
+    return;
+  }
+
+  container.innerHTML = ownersToShow.map(u => {
+    const allowedSet = new Set(getAllowedColumnsForUser(u.email));
+    const checkboxesHtml = ALL_CLIENT_COLUMNS.map(col => {
+      const checked = allowedSet.has(col.key) ? "checked" : "";
+      return `
+        <label class="col-perm-check">
+          <input type="checkbox" class="col-perm-cb" data-owner="${escapeHtml(u.email)}" data-col="${escapeHtml(col.key)}" ${checked} />
+          <span>${escapeHtml(col.label)}</span>
+        </label>
+      `;
+    }).join("");
+
+    return `
+      <div class="col-perm-card" data-owner-card="${escapeHtml(u.email)}">
+        <div class="col-perm-header">
+          <div class="col-perm-owner">
+            👤 ${escapeHtml(u.email)}
+            <span class="role-pill">${escapeHtml(u.role || "salesperson")}</span>
+          </div>
+          <div class="col-perm-quick-actions">
+            <button type="button" class="col-perm-mini-btn cp-select-all" data-owner="${escapeHtml(u.email)}">Select All</button>
+            <button type="button" class="col-perm-mini-btn cp-clear-all" data-owner="${escapeHtml(u.email)}">Uncheck All</button>
+            <button type="button" class="col-perm-mini-btn save-owner cp-save-one" data-owner="${escapeHtml(u.email)}">💾 Save for Owner</button>
+          </div>
+        </div>
+        <div class="col-perm-grid">${checkboxesHtml}</div>
+      </div>
+    `;
+  }).join("");
+
+  container.querySelectorAll(".cp-select-all").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const owner = btn.dataset.owner;
+      container.querySelectorAll(`.col-perm-cb[data-owner="${CSS.escape(owner)}"]`).forEach(cb => cb.checked = true);
+    });
+  });
+
+  container.querySelectorAll(".cp-clear-all").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const owner = btn.dataset.owner;
+      container.querySelectorAll(`.col-perm-cb[data-owner="${CSS.escape(owner)}"]`).forEach(cb => cb.checked = false);
+    });
+  });
+
+  container.querySelectorAll(".cp-save-one").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      await saveOwnerColumnPermission(btn.dataset.owner);
+      toast(`Saved column visibility for ${btn.dataset.owner} ✓`, "success");
+    });
+  });
+}
+
+function readCheckedColumnsForOwner(ownerEmail) {
+  const container = document.getElementById("columnPermissionsContainer");
+  if (!container) return getDefaultColumnKeys();
+  return [...container.querySelectorAll(`.col-perm-cb[data-owner="${CSS.escape(ownerEmail)}"]:checked`)]
+    .map(cb => cb.dataset.col);
+}
+
+async function saveOwnerColumnPermission(ownerEmail) {
+  const cleanEmail = String(ownerEmail || "").trim().toLowerCase();
+  if (!cleanEmail) return;
+  const cols = readCheckedColumnsForOwner(cleanEmail);
+  ownerColumnPermissions[cleanEmail] = cols;
+  saveLocalColumnPermissions(ownerColumnPermissions);
+
+  const { error } = await supabaseClient
+    .from("owner_column_permissions")
+    .upsert([{
+      owner_email: cleanEmail,
+      allowed_columns: cols,
+      updated_at: new Date().toISOString()
+    }], { onConflict: "owner_email" });
+
+  if (error && !colPermTableMissing) {
+    toast("Saved locally (DB sync note: " + error.message + ")", "info");
+  }
+  applyColumnVisibilityToTable();
+}
+
+document.getElementById("saveAllColPermsBtn").addEventListener("click", async () => {
+  if (!isAdminUser()) {
+    toast("Only admin can save column permissions", "error");
+    return;
+  }
+  const cards = [...document.querySelectorAll("#columnPermissionsContainer [data-owner-card]")];
+  for (const card of cards) {
+    const ownerEmail = card.getAttribute("data-owner-card");
+    if (ownerEmail) await saveOwnerColumnPermission(ownerEmail);
+  }
+  toast("All owner column settings saved ✓", "success");
 });
 
 /* ============ TEMPLATE FILL ============ */
@@ -1208,8 +1533,25 @@ async function fetchClients() {
   if (error) { toast("Failed to load clients: " + error.message, "error"); return []; }
   return data || [];
 }
+
+function getUserAccessibleClients(clients) {
+  if (isAdminUser()) return clients;
+  const email = (currentUser?.email || "").trim().toLowerCase();
+  return clients.filter(c => {
+    if (isHiddenForCurrentUser(c)) return false;
+    const owners = getAssignedOwners(c);
+    // If multi-owner assignment is populated on records, enforce assignment match;
+    // fallback to created_by only if no owner is set at all.
+    if (owners.length > 0) {
+      return owners.includes(email);
+    }
+    return String(c.created_by || "").trim().toLowerCase() === email;
+  });
+}
+
 async function refreshAll() {
-  currentClients = await fetchClients();
+  const rawClients = await fetchClients();
+  currentClients = getUserAccessibleClients(rawClients);
   renderClients(currentClients);
   renderDashboard(currentClients);
 }
@@ -1265,10 +1607,8 @@ function renderDashboard(clients) {
 function getCellValueForFilter(c, col) {
   if (col === "created_at") return fmtDate(c.created_at) || "(empty)";
   if (col === "followup_date") return fmtDate(c.followup_date) || "(empty)";
-  if (col === "approved") {
-    return getRowStatusLabel(c);
-  }
-  if (col === "assigned_to") return c.assigned_to || "(empty)";
+  if (col === "approved") return getRowStatusLabel(c);
+  if (col === "assigned_to") return formatOwnersDisplay(c) || "(empty)";
   if (col === "done_stage") return c.done_stage || "(empty)";
   if (col === "todo_stage") return c.todo_stage || todoForStage(c.done_stage) || "(empty)";
   if (col === "bottom_rate") {
@@ -1277,9 +1617,6 @@ function getCellValueForFilter(c, col) {
       : String(c.bottom_rate);
   }
   if (col === "remark_log") return formatRemarkLogSummary(c) || "(empty)";
-  if (["main_door_qty", "bedroom_door_qty", "toilet_door_qty"].includes(col)) {
-    return String(c[col] ?? 0);
-  }
   if (!canViewRestrictedColumn(c, col)) return "—";
   return c[col] || "(empty)";
 }
@@ -1305,7 +1642,7 @@ function getFilteredClients() {
         getVisibleColumnValue(c, "email", ""),
         c.notes,
         c.remark, formatRemarkLogSummary(c),
-        c.main_door_qty, c.bedroom_door_qty, c.toilet_door_qty,
+        c.ad_door, c.lifts, c.generators, c.tiles, c.wooden_flooring,
         c.bottom_rate,
         c.project_name,
         getVisibleColumnValue(c, "project_location", ""),
@@ -1318,7 +1655,7 @@ function getFilteredClients() {
         getVisibleColumnValue(c, "other_contact", ""),
         getVisibleColumnValue(c, "builder_name", ""),
         c.done_stage, c.todo_stage || todoForStage(c.done_stage),
-        c.assigned_to, getRowStatusLabel(c),
+        formatOwnersDisplay(c), getRowStatusLabel(c),
         fmtDate(c.created_at), fmtDate(c.followup_date)
       ];
       return fields.some(f => String(f ?? "").toLowerCase().includes(q));
@@ -1720,7 +2057,8 @@ function renderClients(allClients) {
   resultCountEl.textContent = `${clients.length} / ${accessibleTotal} rows`;
 
   if (clients.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="27" class="empty-row">No clients match the current filters</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${ALL_CLIENT_COLUMNS.length}" class="empty-row">No clients match the current filters</td></tr>`;
+    applyColumnVisibilityToTable();
     return;
   }
 
@@ -1734,7 +2072,7 @@ function renderClients(allClients) {
     const approved = statusKey === "approved";
     const notApproved = statusKey === "not_approved";
     const noResponse = statusKey === "no_response";
-    const owner = c.assigned_to || "—";
+    const ownersStr = formatOwnersDisplay(c);
 
     const contactVal = getVisibleColumnValue(c, "contact", "");
     const phoneVal = getVisibleColumnValue(c, "phone", "");
@@ -1742,12 +2080,18 @@ function renderClients(allClients) {
     const clientLocVal = getVisibleColumnValue(c, "client_location", "");
     const clientAddrVal = getVisibleColumnValue(c, "client_address", "");
     const projectIdVal = getVisibleColumnValue(c, "project_id", "");
-    const projectNameVal = c.project_name || ""; // Always shown for both user & admin
-    const projectLocVal = getVisibleColumnValue(c, "project_location", ""); // Approved-only for user; all statuses for admin
+    const projectNameVal = c.project_name || "";
+    const projectLocVal = getVisibleColumnValue(c, "project_location", "");
     const projectAddrVal = getVisibleColumnValue(c, "project_address", "");
     const builderVal = getVisibleColumnValue(c, "builder_name", "");
     const architectVal = getVisibleColumnValue(c, "architect", "");
     const otherContactVal = getVisibleColumnValue(c, "other_contact", "");
+
+    const adDoorVal = c.ad_door || "";
+    const liftsVal = c.lifts || "";
+    const generatorsVal = c.generators || "";
+    const tilesVal = c.tiles || "";
+    const woodenFlooringVal = c.wooden_flooring || "";
 
     const hasEmail = Boolean((emailVal && emailVal !== "—") ? String(emailVal).trim() : "");
     const hasPhone = Boolean(
@@ -1761,36 +2105,38 @@ function renderClients(allClients) {
 
     tbody.insertAdjacentHTML("beforeend", `
       <tr class="${rowClass}">
-        <td>${fmtDate(c.created_at)}</td>
-        <td>${escapeHtml(stage)}</td>
-        <td>${escapeHtml(todo)}</td>
-        <td class="${overdue ? "overdue" : ""}">${fmtDate(c.followup_date)}</td>
-        <td title="${escapeHtml(c.company || "")}">${escapeHtml(c.company || "")}</td>
-        <td title="${escapeHtml(contactVal)}">${formatPlainTextCell(contactVal)}</td>
-        <td>${formatPlainTextCell(phoneVal)}</td>
-        <td title="${escapeHtml(emailVal)}">${formatPlainTextCell(emailVal)}</td>
-        <td title="${escapeHtml(c.client_name || "")}">${escapeHtml(c.client_name || "")}</td>
-        <td title="${escapeHtml(clientLocVal)}">${formatMapLocationCell(clientLocVal)}</td>
-        <td title="${escapeHtml(clientAddrVal)}">${formatPlainTextCell(clientAddrVal)}</td>
-        <td>${formatPlainTextCell(projectIdVal)}</td>
-        <td title="${escapeHtml(projectNameVal)}">${escapeHtml(projectNameVal)}</td>
-        <td title="${escapeHtml(projectLocVal)}">${formatMapLocationCell(projectLocVal)}</td>
-        <td title="${escapeHtml(projectAddrVal)}">${formatPlainTextCell(projectAddrVal)}</td>
-        <td title="${escapeHtml(builderVal)}">${formatPlainTextCell(builderVal)}</td>
-        <td title="${escapeHtml(architectVal)}">${formatPlainTextCell(architectVal)}</td>
-        <td title="${escapeHtml(otherContactVal)}">${formatPlainTextCell(otherContactVal)}</td>
-        <td style="text-align:center;">${escapeHtml(c.main_door_qty ?? 0)}</td>
-        <td style="text-align:center;">${escapeHtml(c.bedroom_door_qty ?? 0)}</td>
-        <td style="text-align:center;">${escapeHtml(c.toilet_door_qty ?? 0)}</td>
-        <td class="rate-cell">${renderBottomRateCell(c, admin)}</td>
-        <td class="remark-cell">${renderRemarkCell(c)}</td>
-        <td class="remark-log-cell">${renderRemarkLogHtml(c)}</td>
-        <td style="font-size:11.5px;color:#6b5d52">${escapeHtml(owner)}</td>
-        <td>${renderStatusBadge(c)}</td>
-        <td class="action-cell">
+        <td data-col="created_at">${fmtDate(c.created_at)}</td>
+        <td data-col="done_stage">${escapeHtml(stage)}</td>
+        <td data-col="todo_stage">${escapeHtml(todo)}</td>
+        <td data-col="followup_date" class="${overdue ? "overdue" : ""}">${fmtDate(c.followup_date)}</td>
+        <td data-col="company" title="${escapeHtml(c.company || "")}">${escapeHtml(c.company || "")}</td>
+        <td data-col="contact" title="${escapeHtml(contactVal)}">${formatPlainTextCell(contactVal)}</td>
+        <td data-col="phone">${formatPlainTextCell(phoneVal)}</td>
+        <td data-col="email" title="${escapeHtml(emailVal)}">${formatPlainTextCell(emailVal)}</td>
+        <td data-col="client_name" title="${escapeHtml(c.client_name || "")}">${escapeHtml(c.client_name || "")}</td>
+        <td data-col="client_location" title="${escapeHtml(clientLocVal)}">${formatMapLocationCell(clientLocVal)}</td>
+        <td data-col="client_address" title="${escapeHtml(clientAddrVal)}">${formatPlainTextCell(clientAddrVal)}</td>
+        <td data-col="project_id">${formatPlainTextCell(projectIdVal)}</td>
+        <td data-col="project_name" title="${escapeHtml(projectNameVal)}">${escapeHtml(projectNameVal)}</td>
+        <td data-col="project_location" title="${escapeHtml(projectLocVal)}">${formatMapLocationCell(projectLocVal)}</td>
+        <td data-col="project_address" title="${escapeHtml(projectAddrVal)}">${formatPlainTextCell(projectAddrVal)}</td>
+        <td data-col="builder_name" title="${escapeHtml(builderVal)}">${formatPlainTextCell(builderVal)}</td>
+        <td data-col="architect" title="${escapeHtml(architectVal)}">${formatPlainTextCell(architectVal)}</td>
+        <td data-col="other_contact" title="${escapeHtml(otherContactVal)}">${formatPlainTextCell(otherContactVal)}</td>
+        <td data-col="ad_door" title="${escapeHtml(adDoorVal)}">${escapeHtml(adDoorVal)}</td>
+        <td data-col="lifts" title="${escapeHtml(liftsVal)}">${escapeHtml(liftsVal)}</td>
+        <td data-col="generators" title="${escapeHtml(generatorsVal)}">${escapeHtml(generatorsVal)}</td>
+        <td data-col="tiles" title="${escapeHtml(tilesVal)}">${escapeHtml(tilesVal)}</td>
+        <td data-col="wooden_flooring" title="${escapeHtml(woodenFlooringVal)}">${escapeHtml(woodenFlooringVal)}</td>
+        <td data-col="bottom_rate" class="rate-cell">${renderBottomRateCell(c, admin)}</td>
+        <td data-col="remark" class="remark-cell">${renderRemarkCell(c)}</td>
+        <td data-col="remark_log" class="remark-log-cell">${renderRemarkLogHtml(c)}</td>
+        <td data-col="assigned_to" style="font-size:11.5px;color:#6b5d52" title="${escapeHtml(ownersStr)}">${escapeHtml(ownersStr)}</td>
+        <td data-col="approved">${renderStatusBadge(c)}</td>
+        <td data-col="actions" class="action-cell">
           ${!approved ? `<button class="approve-btn" data-id="${c.id}">✅ Approve</button>` : ``}
           ${!approved && !notApproved ? `<button class="not-approve-btn" data-id="${c.id}">🚫 Not Approved</button>` : ``}
-          ${admin && notApproved ? `<button class="reassign-btn" data-id="${c.id}">↪ Reassign</button>` : ``}
+          ${admin ? `<button class="reassign-btn" data-id="${c.id}">↪ Owners</button>` : ``}
           ${admin ? `<button class="copy-btn" data-id="${c.id}">📋 Copy</button>` : ""}
           ${admin ? `<button class="edit-btn" data-id="${c.id}">✏ Edit</button>` : ""}
           ${admin ? `<button class="delete-btn" data-id="${c.id}">🗑 Delete</button>` : ""}
@@ -1800,6 +2146,8 @@ function renderClients(allClients) {
       </tr>
     `);
   });
+
+  applyColumnVisibilityToTable();
 
   tbody.querySelectorAll(".remark-edit-btn").forEach(b => b.addEventListener("click", () => startInlineRemarkEdit(b.dataset.id)));
   tbody.querySelectorAll(".remark-save-btn").forEach(b => b.addEventListener("click", () => saveInlineRemarkEdit(b.dataset.id)));
@@ -1902,7 +2250,7 @@ async function notApproveClient(id) {
   await refreshAll();
 }
 
-/* ============ REASSIGN (ADMIN ONLY) ============ */
+/* ============ REASSIGN MULTIPLE OWNERS (ADMIN ONLY) ============ */
 function openReassignModal(id) {
   if (!isAdminUser()) {
     toast("Only admin can reassign clients", "error");
@@ -1911,15 +2259,10 @@ function openReassignModal(id) {
   const c = currentClients.find(x => x.id === id);
   if (!c) return;
 
-  const notApproved = !c.approved && getHiddenForList(c).length > 0;
-  if (!notApproved) {
-    toast("Only clients marked Not Approved can be reassigned", "info");
-    return;
-  }
-
   reassignClientId = id;
   reassignError.textContent = "";
-  populateReassignDropdown(currentUser.email);
+  const currentOwners = getAssignedOwners(c);
+  renderOwnerChecklist(reassignOwnersChecklist, currentOwners.length ? currentOwners : [currentUser.email]);
   reassignModal.classList.add("open");
 }
 
@@ -1938,9 +2281,9 @@ confirmReassignBtn.addEventListener("click", async () => {
   if (!isAdminUser()) { toast("Only admin can reassign clients", "error"); return; }
   if (!reassignClientId) { closeReassignModal(); return; }
 
-  const newOwner = (reassignOwnerSelect.value || "").trim().toLowerCase();
-  if (!newOwner) {
-    reassignError.textContent = "Please choose a new owner.";
+  const selectedOwners = getCheckedOwnersFromContainer(reassignOwnersChecklist);
+  if (!selectedOwners.length) {
+    reassignError.textContent = "Please select at least one owner.";
     return;
   }
 
@@ -1949,21 +2292,23 @@ confirmReassignBtn.addEventListener("click", async () => {
 
   const prevLog = parseRemarkLog(c.remark_log);
   const nextLog = prevLog.slice();
-  const oldOwner = c.assigned_to || "(none)";
+  const oldOwners = getAssignedOwners(c).join(", ") || "(none)";
+  const newOwnersStr = selectedOwners.join(", ");
   const oldHidden = getHiddenForList(c);
   nextLog.push({
-    text: `Admin reassigned from ${oldOwner} to ${newOwner}. Not-Approved list cleared (${oldHidden.length} user(s) previously hidden).`,
+    text: `Admin updated owners from [${oldOwners}] to [${newOwnersStr}]. Not-Approved list cleared (${oldHidden.length} user(s) previously hidden).`,
     by: currentUser?.email || "admin",
     at: new Date().toISOString()
   });
 
   confirmReassignBtn.disabled = true;
-  confirmReassignBtn.textContent = "Reassigning…";
+  confirmReassignBtn.textContent = "Saving…";
 
   const { error } = await supabaseClient
     .from("clients")
     .update({
-      assigned_to: newOwner,
+      assigned_to: selectedOwners[0],
+      assigned_owners: selectedOwners,
       hidden_for: [],
       remark_log: nextLog,
       updated_at: new Date().toISOString()
@@ -1971,7 +2316,7 @@ confirmReassignBtn.addEventListener("click", async () => {
     .eq("id", reassignClientId);
 
   confirmReassignBtn.disabled = false;
-  confirmReassignBtn.textContent = "Reassign";
+  confirmReassignBtn.textContent = "Save Owners";
 
   if (error) {
     reassignError.textContent = error.message;
@@ -1980,7 +2325,7 @@ confirmReassignBtn.addEventListener("click", async () => {
   }
 
   closeReassignModal();
-  toast(`Reassigned to ${newOwner} — Not-Approved cleared`, "success");
+  toast(`Owners updated: ${newOwnersStr}`, "success");
   await refreshAll();
 });
 
@@ -1989,13 +2334,16 @@ async function copyClientToUser(id) {
   if (!isAdminUser()) { toast("Only " + ADMIN_EMAIL + " can copy rows", "error"); return; }
   const c = currentClients.find(x => x.id === id);
   if (!c) return;
-  const targetEmail = prompt(
-    "Copy this client to which user's email?\n\n(That user will see and own the copy.)",
+  const targetInput = prompt(
+    "Copy this client to which user email(s)? (Separate multiple emails with commas)",
     "rupesh78.rv@gmail.com"
   );
-  if (!targetEmail) return;
-  const cleanEmail = targetEmail.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+  if (!targetInput) return;
+  const targetEmails = targetInput
+    .split(",")
+    .map(s => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (!targetEmails.length || targetEmails.some(e => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) {
     toast("Invalid email address", "error"); return;
   }
   const payload = {
@@ -2013,9 +2361,11 @@ async function copyClientToUser(id) {
     builder_name: c.builder_name || "",
     architect: c.architect || "",
     other_contact: c.other_contact || "",
-    main_door_qty: Number(c.main_door_qty || 0),
-    bedroom_door_qty: Number(c.bedroom_door_qty || 0),
-    toilet_door_qty: Number(c.toilet_door_qty || 0),
+    ad_door: c.ad_door || "",
+    lifts: c.lifts || "",
+    generators: c.generators || "",
+    tiles: c.tiles || "",
+    wooden_flooring: c.wooden_flooring || "",
     bottom_rate: c.bottom_rate ?? null,
     bottom_rate_edits_used: 0,
     bottom_rate_edit_allowance: 1,
@@ -2031,14 +2381,15 @@ async function copyClientToUser(id) {
     approved_by: null,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
-    assigned_to: cleanEmail,
+    assigned_to: targetEmails[0],
+    assigned_owners: targetEmails,
     created_by: currentUser.email,
     copied_from: c.id,
     hidden_for: []
   };
   const { error } = await supabaseClient.from("clients").insert([payload]);
   if (error) { toast("Copy failed: " + error.message, "error"); return; }
-  toast(`Copied to ${cleanEmail} ✓`, "success");
+  toast(`Copied to ${targetEmails.join(", ")} ✓`, "success");
   await refreshAll();
 }
 
@@ -2071,14 +2422,16 @@ exportExcelBtn.addEventListener("click", () => {
     "Builder Name": getVisibleColumnValue(c, "builder_name", ""),
     "Architect": getVisibleColumnValue(c, "architect", ""),
     "Other Contact": getVisibleColumnValue(c, "other_contact", ""),
-    "Main Door Qty": c.main_door_qty ?? 0,
-    "Bedroom Door Qty": c.bedroom_door_qty ?? 0,
-    "Toilet Door Qty": c.toilet_door_qty ?? 0,
+    "AD Door": c.ad_door || "",
+    "Lifts": c.lifts || "",
+    "Generators": c.generators || "",
+    "Tiles": c.tiles || "",
+    "Wooden Flooring": c.wooden_flooring || "",
     "Bottom Rate": c.bottom_rate ?? "",
     "Remark": c.remark || "",
     "Remark Log": formatRemarkLogSummary(c),
     "Notes": c.notes || "",
-    "Owner": c.assigned_to || "",
+    "Owners": formatOwnersDisplay(c),
     "Status": getRowStatusLabel(c),
     "Approved": c.approved ? "Yes" : "No",
     "Approved At": c.approved_at ? fmtDate(c.approved_at) : "",
@@ -2199,14 +2552,11 @@ clientForm.addEventListener("submit", async (e) => {
   const rateRaw = document.getElementById("bottomRate").value.trim();
   const parsedRate = rateRaw === "" ? null : Number(rateRaw);
 
-  const ownerFromForm = (assignedToSelect.value || "").trim().toLowerCase();
-  let resolvedOwner;
-  if (isAdminUser() && ownerFromForm) {
-    resolvedOwner = ownerFromForm;
-  } else if (existing) {
-    resolvedOwner = existing.assigned_to || currentUser.email;
-  } else {
-    resolvedOwner = currentUser.email;
+  let selectedOwners = getCheckedOwnersFromContainer(formOwnersChecklist);
+  if (!selectedOwners.length) {
+    selectedOwners = existing && getAssignedOwners(existing).length
+      ? getAssignedOwners(existing)
+      : [currentUser.email.trim().toLowerCase()];
   }
 
   const payload = {
@@ -2224,9 +2574,11 @@ clientForm.addEventListener("submit", async (e) => {
     project_address: document.getElementById("projectAddress").value.trim(),
     builder_name: document.getElementById("builderName").value.trim(),
     architect: document.getElementById("architect").value.trim(),
-    main_door_qty: Math.max(0, parseInt(document.getElementById("mainDoorQty").value, 10) || 0),
-    bedroom_door_qty: Math.max(0, parseInt(document.getElementById("bedroomDoorQty").value, 10) || 0),
-    toilet_door_qty: Math.max(0, parseInt(document.getElementById("toiletDoorQty").value, 10) || 0),
+    ad_door: document.getElementById("adDoor").value.trim(),
+    lifts: document.getElementById("lifts").value.trim(),
+    generators: document.getElementById("generators").value.trim(),
+    tiles: document.getElementById("tiles").value.trim(),
+    wooden_flooring: document.getElementById("woodenFlooring").value.trim(),
     bottom_rate: parsedRate,
     remark: newRemark,
     remark_log: nextLog,
@@ -2234,17 +2586,22 @@ clientForm.addEventListener("submit", async (e) => {
     done_stage: stage,
     followup_date: document.getElementById("followupDate").value || null,
     notes: document.getElementById("notes").value.trim(),
-    assigned_to: resolvedOwner,
+    assigned_to: selectedOwners[0],
+    assigned_owners: selectedOwners,
     updated_at: new Date().toISOString()
   };
 
-  if (existing && resolvedOwner && (existing.assigned_to || "").trim().toLowerCase() !== resolvedOwner) {
-    nextLog.push({
-      text: `Owner changed: ${existing.assigned_to || "(none)"} → ${resolvedOwner}`,
-      by: currentUser?.email || "user",
-      at: new Date().toISOString()
-    });
-    payload.remark_log = nextLog;
+  if (existing) {
+    const oldOwnersStr = getAssignedOwners(existing).join(", ") || "(none)";
+    const newOwnersStr = selectedOwners.join(", ");
+    if (oldOwnersStr !== newOwnersStr) {
+      nextLog.push({
+        text: `Owners changed: [${oldOwnersStr}] → [${newOwnersStr}]`,
+        by: currentUser?.email || "user",
+        at: new Date().toISOString()
+      });
+      payload.remark_log = nextLog;
+    }
   }
 
   let error;
@@ -2300,9 +2657,11 @@ function loadForEdit(id) {
   document.getElementById("projectAddress").value = c.project_address || "";
   document.getElementById("builderName").value = c.builder_name || "";
   document.getElementById("architect").value = c.architect || "";
-  document.getElementById("mainDoorQty").value = c.main_door_qty ?? 0;
-  document.getElementById("bedroomDoorQty").value = c.bedroom_door_qty ?? 0;
-  document.getElementById("toiletDoorQty").value = c.toilet_door_qty ?? 0;
+  document.getElementById("adDoor").value = c.ad_door || "";
+  document.getElementById("lifts").value = c.lifts || "";
+  document.getElementById("generators").value = c.generators || "";
+  document.getElementById("tiles").value = c.tiles || "";
+  document.getElementById("woodenFlooring").value = c.wooden_flooring || "";
   document.getElementById("bottomRate").value = c.bottom_rate ?? "";
   document.getElementById("doneStage").value = c.done_stage || "";
   document.getElementById("followupDate").value = c.followup_date || "";
@@ -2310,11 +2669,13 @@ function loadForEdit(id) {
   document.getElementById("notes").value = c.notes || "";
   todoSelect.value = c.todo_stage || todoForStage(c.done_stage) || "";
   renderFormRemarkLog(parseRemarkLog(c.remark_log));
+  syncAdminOnlyFormFields();
   syncFormDeleteButtonVisibility();
 
   ownerRow.style.display = isAdminUser() ? "grid" : "none";
   if (isAdminUser()) {
-    populateOwnerDropdown(c.assigned_to || currentUser.email);
+    const owners = getAssignedOwners(c);
+    renderOwnerChecklist(formOwnersChecklist, owners.length ? owners : [currentUser.email]);
   }
 
   document.getElementById("formTitle").textContent = "✏️ Edit Client / Project";
@@ -2336,19 +2697,22 @@ async function deleteClient(id) {
 function resetForm() {
   clientForm.reset();
   document.getElementById("clientId").value = "";
-  document.getElementById("mainDoorQty").value = "0";
-  document.getElementById("bedroomDoorQty").value = "0";
-  document.getElementById("toiletDoorQty").value = "0";
+  document.getElementById("adDoor").value = "";
+  document.getElementById("lifts").value = "";
+  document.getElementById("generators").value = "";
+  document.getElementById("tiles").value = "";
+  document.getElementById("woodenFlooring").value = "";
   document.getElementById("bottomRate").value = "";
   document.getElementById("formMsg").textContent = "";
   document.getElementById("formTitle").textContent = "➕ Add New Client / Project";
   todoSelect.innerHTML = `<option value="">— none —</option>`;
   renderFormRemarkLog([]);
+  syncAdminOnlyFormFields();
   syncFormDeleteButtonVisibility();
 
   ownerRow.style.display = isAdminUser() ? "grid" : "none";
   if (isAdminUser()) {
-    populateOwnerDropdown(currentUser.email);
+    renderOwnerChecklist(formOwnersChecklist, [currentUser.email]);
   }
 }
 
