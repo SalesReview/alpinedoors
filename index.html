@@ -263,6 +263,11 @@ body.print-blocked { display: none !important; }
 .col-perm-check:hover { background: #f3ece4; }
 .col-perm-check input { width: auto; margin: 0; cursor: pointer; }
 
+/* Admin Add Column Box */
+.admin-add-col-box { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; padding: 14px; background: #faf6f1; border: 1px solid #e5ddd5; border-radius: 10px; }
+.admin-add-col-box input, .admin-add-col-box select { padding: 9px 12px; border: 1px solid #d0c8c0; border-radius: 7px; font-size: 13px; background: #fff; }
+.admin-add-col-box input:focus, .admin-add-col-box select:focus { outline: none; border-color: #6b4226; }
+
 #toastContainer { position: fixed; top: 80px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
 .toast { background: #3a2a1e; color: #fff; padding: 13px 20px; border-radius: 8px; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.28); animation: slideIn .3s ease; max-width: 340px; }
 .toast.success { background: #2d8e47; }
@@ -476,6 +481,11 @@ body.print-blocked { display: none !important; }
         <div></div>
       </div>
 
+      <div id="customColumnsFormSection" style="display:none;">
+        <div class="form-section-title">Custom Columns (Admin Added)</div>
+        <div id="customColumnsFormGrid" class="form-row-3"></div>
+      </div>
+
       <div class="form-section-title">Pipeline, Follow-up & Remarks</div>
       <div class="form-row">
         <label class="form-field">Stage *
@@ -553,6 +563,18 @@ body.print-blocked { display: none !important; }
     <p style="color:#6b5d52;margin-bottom:16px;font-size:14px">
       Select which columns are displayed in the <b>Clients</b> table for each owner login. Unchecked columns are hidden for that owner's view.
     </p>
+    <div class="admin-add-col-box" id="adminAddColumnBox">
+      <input type="text" id="newColLabelInput" placeholder="New Column Label (e.g. Glass Work)" style="flex:1;min-width:180px;" />
+      <input type="text" id="newColKeyInput" placeholder="SQL key (auto, e.g. glass_work)" style="width:200px;" />
+      <select id="newColTypeSelect">
+        <option value="text">Text</option>
+        <option value="number">Number</option>
+        <option value="integer">Integer</option>
+        <option value="date">Date</option>
+        <option value="boolean">Boolean</option>
+      </select>
+      <button type="button" id="addDynamicColBtn" class="add-stage-btn">➕ Add Column to Supabase</button>
+    </div>
     <div id="columnPermissionsContainer"></div>
     <button type="button" id="saveAllColPermsBtn" class="save-all-btn">💾 Save All Owner Column Settings</button>
   </section>
@@ -690,7 +712,7 @@ const ADMIN_EMAIL = "salesreviewmanagement@gmail.com";
 const AUTO_HIDE_DAYS = 14;
 const COL_PERM_STORAGE_KEY = "srm_doors_owner_column_permissions_v1";
 
-const ALL_CLIENT_COLUMNS = [
+const BASE_CLIENT_COLUMNS = [
   { key: "created_at", label: "Date Added" },
   { key: "done_stage", label: "Stage" },
   { key: "todo_stage", label: "To-Do" },
@@ -721,6 +743,9 @@ const ALL_CLIENT_COLUMNS = [
   { key: "approved", label: "Status" },
   { key: "actions", label: "Actions" }
 ];
+
+let ALL_CLIENT_COLUMNS = BASE_CLIENT_COLUMNS.slice();
+let customColumnsMeta = [];
 
 /* ============ STATE ============ */
 let stageMap = [];
@@ -859,6 +884,9 @@ function syncAdminOnlyFormFields() {
     const inp = document.getElementById(inpId);
     if (inp) inp.disabled = !admin;
   });
+  document.querySelectorAll(".custom-col-form-input").forEach(inp => {
+    inp.disabled = !admin;
+  });
 }
 function parseRemarkLog(rawLog) {
   if (Array.isArray(rawLog)) return rawLog;
@@ -876,6 +904,121 @@ function formatRemarkLogSummary(c) {
   return logs
     .map(item => `[${fmtDateTime(item.at)}] ${item.text || ""}${item.by ? ` (${item.by})` : ""}`)
     .join(" | ");
+}
+
+/* ---- Dynamic Custom Columns (Supabase SQL RPC + Metadata Sync) ---- */
+function sanitizeColumnKey(rawKey, fallbackLabel = "") {
+  const base = String(rawKey || fallbackLabel || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (!base) return "";
+  return /^[0-9]/.test(base) ? "c_" + base : base;
+}
+
+function rebuildClientColumnsList() {
+  const baseKeys = new Set(BASE_CLIENT_COLUMNS.map(c => c.key));
+  const customs = (customColumnsMeta || [])
+    .filter(col => col && col.col_key && !baseKeys.has(col.col_key))
+    .map(col => ({
+      key: col.col_key,
+      label: col.col_label || col.col_key,
+      type: col.col_type || "text",
+      isCustom: true
+    }));
+
+  const insertIndex = Math.max(0, BASE_CLIENT_COLUMNS.length - 6);
+  ALL_CLIENT_COLUMNS = [
+    ...BASE_CLIENT_COLUMNS.slice(0, insertIndex),
+    ...customs,
+    ...BASE_CLIENT_COLUMNS.slice(insertIndex)
+  ];
+
+  const actionsTh = theadRow.querySelector('th[data-col="actions"]');
+  theadRow.querySelectorAll("th.custom-dynamic-th").forEach(th => th.remove());
+  customs.forEach(col => {
+    const th = document.createElement("th");
+    th.className = "custom-dynamic-th";
+    th.setAttribute("data-col", col.key);
+    th.innerHTML = `<div class="th-inner">${escapeHtml(col.label)} <button type="button" class="filter-btn" data-col="${escapeHtml(col.key)}">▾</button></div>`;
+    if (actionsTh) {
+      theadRow.insertBefore(th, actionsTh);
+    } else {
+      theadRow.appendChild(th);
+    }
+  });
+
+  renderCustomColumnFormInputs();
+}
+
+function renderCustomColumnFormInputs() {
+  const sec = document.getElementById("customColumnsFormSection");
+  const grid = document.getElementById("customColumnsFormGrid");
+  if (!sec || !grid) return;
+
+  if (!customColumnsMeta.length) {
+    sec.style.display = "none";
+    grid.innerHTML = "";
+    return;
+  }
+
+  sec.style.display = "block";
+  grid.innerHTML = customColumnsMeta.map(col => {
+    const inputType = col.col_type === "number" || col.col_type === "integer"
+      ? "number"
+      : (col.col_type === "date" ? "date" : "text");
+    const stepAttr = col.col_type === "number" ? ' step="0.01"' : "";
+    return `
+      <label class="form-field">${escapeHtml(col.col_label)}
+        <input type="${inputType}"${stepAttr} class="custom-col-form-input" data-col-key="${escapeHtml(col.col_key)}" data-col-type="${escapeHtml(col.col_type || "text")}" placeholder="${escapeHtml(col.col_label)}" />
+      </label>
+    `;
+  }).join("");
+  syncAdminOnlyFormFields();
+}
+
+function readCustomColumnFormValues() {
+  const vals = {};
+  document.querySelectorAll(".custom-col-form-input").forEach(inp => {
+    const key = inp.dataset.colKey;
+    const colType = inp.dataset.colType || "text";
+    if (!key) return;
+    if (colType === "boolean") {
+      vals[key] = Boolean(inp.checked);
+    } else if (colType === "number" || colType === "integer") {
+      const raw = inp.value.trim();
+      vals[key] = raw === "" ? null : Number(raw);
+    } else if (colType === "date") {
+      vals[key] = inp.value || null;
+    } else {
+      vals[key] = inp.value.trim();
+    }
+  });
+  return vals;
+}
+
+function setCustomColumnFormValues(clientObj) {
+  document.querySelectorAll(".custom-col-form-input").forEach(inp => {
+    const key = inp.dataset.colKey;
+    if (!key) return;
+    const val = clientObj ? clientObj[key] : "";
+    inp.value = val ?? "";
+  });
+}
+
+async function loadCustomClientColumns() {
+  const { data, error } = await supabaseClient
+    .from("custom_client_columns")
+    .select("col_key, col_label, col_type")
+    .order("created_at", { ascending: true });
+
+  if (!error && Array.isArray(data)) {
+    customColumnsMeta = data;
+  } else {
+    customColumnsMeta = [];
+  }
+  rebuildClientColumnsList();
 }
 
 /* ---- Multi-Owner Helpers ---- */
@@ -1349,6 +1492,7 @@ async function showApp(user) {
   colPermTabBtn.style.display = admin ? "inline-block" : "none";
   ownerRow.style.display = admin ? "grid" : "none";
 
+  await loadCustomClientColumns();
   syncAdminOnlyFormFields();
   syncFormDeleteButtonVisibility();
 
@@ -1390,6 +1534,72 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
     }
   });
 });
+
+/* ============ ADMIN ADD COLUMN FROM UI (AUTO-UPDATES SUPABASE SQL) ============ */
+const newColLabelInput = document.getElementById("newColLabelInput");
+const newColKeyInput = document.getElementById("newColKeyInput");
+const newColTypeSelect = document.getElementById("newColTypeSelect");
+const addDynamicColBtn = document.getElementById("addDynamicColBtn");
+
+if (newColLabelInput && newColKeyInput) {
+  newColLabelInput.addEventListener("input", () => {
+    if (!newColKeyInput.dataset.manual) {
+      newColKeyInput.value = sanitizeColumnKey(newColLabelInput.value);
+    }
+  });
+  newColKeyInput.addEventListener("input", () => {
+    newColKeyInput.dataset.manual = newColKeyInput.value.trim() ? "1" : "";
+  });
+}
+
+if (addDynamicColBtn) {
+  addDynamicColBtn.addEventListener("click", async () => {
+    if (!isAdminUser()) {
+      toast("Only admin can add columns", "error");
+      return;
+    }
+    const label = (newColLabelInput?.value || "").trim();
+    const key = sanitizeColumnKey(newColKeyInput?.value || label, label);
+    const colType = newColTypeSelect?.value || "text";
+
+    if (!label) {
+      toast("Please enter a column label", "error");
+      return;
+    }
+    if (!key || !/^[a-z][a-z0-9_]{0,62}$/.test(key)) {
+      toast("Invalid SQL column key (use letters, numbers, underscores)", "error");
+      return;
+    }
+
+    addDynamicColBtn.disabled = true;
+    addDynamicColBtn.textContent = "Adding to Supabase…";
+
+    const { data, error } = await supabaseClient.rpc("admin_add_client_column", {
+      p_col_key: key,
+      p_col_label: label,
+      p_col_type: colType
+    });
+
+    addDynamicColBtn.disabled = false;
+    addDynamicColBtn.textContent = "➕ Add Column to Supabase";
+
+    if (error) {
+      toast("Failed to add column: " + error.message, "error");
+      return;
+    }
+
+    if (newColLabelInput) newColLabelInput.value = "";
+    if (newColKeyInput) {
+      newColKeyInput.value = "";
+      newColKeyInput.dataset.manual = "";
+    }
+
+    await loadCustomClientColumns();
+    renderColumnPermissionsTab();
+    await refreshAll();
+    toast(`Column "${data?.col_label || label}" added to Supabase ✓`, "success");
+  });
+}
 
 /* ============ MASTER TAB: COLUMN PERMISSIONS ============ */
 function renderColumnPermissionsTab() {
@@ -1635,6 +1845,7 @@ function getFilteredClients() {
   if (globalSearchTerm.trim()) {
     const q = globalSearchTerm.trim().toLowerCase();
     list = list.filter(c => {
+      const customVals = customColumnsMeta.map(col => c[col.col_key]);
       const fields = [
         c.company,
         getVisibleColumnValue(c, "contact", ""),
@@ -1643,6 +1854,7 @@ function getFilteredClients() {
         c.notes,
         c.remark, formatRemarkLogSummary(c),
         c.ad_door, c.lifts, c.generators, c.tiles, c.wooden_flooring,
+        ...customVals,
         c.bottom_rate,
         c.project_name,
         getVisibleColumnValue(c, "project_location", ""),
@@ -2093,6 +2305,11 @@ function renderClients(allClients) {
     const tilesVal = c.tiles || "";
     const woodenFlooringVal = c.wooden_flooring || "";
 
+    const customCellsHtml = customColumnsMeta.map(col => {
+      const cVal = c[col.col_key] ?? "";
+      return `<td data-col="${escapeHtml(col.key || col.col_key)}" title="${escapeHtml(cVal)}">${escapeHtml(cVal)}</td>`;
+    }).join("");
+
     const hasEmail = Boolean((emailVal && emailVal !== "—") ? String(emailVal).trim() : "");
     const hasPhone = Boolean(
       ((phoneVal && phoneVal !== "—") ? String(phoneVal).trim() : "") ||
@@ -2128,6 +2345,7 @@ function renderClients(allClients) {
         <td data-col="generators" title="${escapeHtml(generatorsVal)}">${escapeHtml(generatorsVal)}</td>
         <td data-col="tiles" title="${escapeHtml(tilesVal)}">${escapeHtml(tilesVal)}</td>
         <td data-col="wooden_flooring" title="${escapeHtml(woodenFlooringVal)}">${escapeHtml(woodenFlooringVal)}</td>
+        ${customCellsHtml}
         <td data-col="bottom_rate" class="rate-cell">${renderBottomRateCell(c, admin)}</td>
         <td data-col="remark" class="remark-cell">${renderRemarkCell(c)}</td>
         <td data-col="remark_log" class="remark-log-cell">${renderRemarkLogHtml(c)}</td>
@@ -2346,6 +2564,10 @@ async function copyClientToUser(id) {
   if (!targetEmails.length || targetEmails.some(e => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) {
     toast("Invalid email address", "error"); return;
   }
+  const customPayload = {};
+  customColumnsMeta.forEach(col => {
+    if (col.col_key in c) customPayload[col.col_key] = c[col.col_key];
+  });
   const payload = {
     company: (c.company || "") + " (Copy)",
     contact: c.contact || "",
@@ -2366,6 +2588,7 @@ async function copyClientToUser(id) {
     generators: c.generators || "",
     tiles: c.tiles || "",
     wooden_flooring: c.wooden_flooring || "",
+    ...customPayload,
     bottom_rate: c.bottom_rate ?? null,
     bottom_rate_edits_used: 0,
     bottom_rate_edit_allowance: 1,
@@ -2403,40 +2626,47 @@ exportExcelBtn.addEventListener("click", () => {
     toast(`Download blocked: ${pendingCount} row(s) still have Pending status`, "error");
     return;
   }
-  const rows = filtered.map(c => ({
-    "Date Added": fmtDate(c.created_at),
-    "Stage": c.done_stage || "",
-    "To-Do": c.todo_stage || todoForStage(c.done_stage) || "",
-    "Follow-up Date": fmtDate(c.followup_date),
-    "Company/Project": c.company || "",
-    "Contact Person": getVisibleColumnValue(c, "contact", ""),
-    "Phone": getVisibleColumnValue(c, "phone", ""),
-    "Email": getVisibleColumnValue(c, "email", ""),
-    "Client Name": c.client_name || "",
-    "Client Location": getVisibleColumnValue(c, "client_location", ""),
-    "Client Address": getVisibleColumnValue(c, "client_address", ""),
-    "Project ID": getVisibleColumnValue(c, "project_id", ""),
-    "Project Name": c.project_name || "",
-    "Project Location": getVisibleColumnValue(c, "project_location", ""),
-    "Project Address": getVisibleColumnValue(c, "project_address", ""),
-    "Builder Name": getVisibleColumnValue(c, "builder_name", ""),
-    "Architect": getVisibleColumnValue(c, "architect", ""),
-    "Other Contact": getVisibleColumnValue(c, "other_contact", ""),
-    "AD Door": c.ad_door || "",
-    "Lifts": c.lifts || "",
-    "Generators": c.generators || "",
-    "Tiles": c.tiles || "",
-    "Wooden Flooring": c.wooden_flooring || "",
-    "Bottom Rate": c.bottom_rate ?? "",
-    "Remark": c.remark || "",
-    "Remark Log": formatRemarkLogSummary(c),
-    "Notes": c.notes || "",
-    "Owners": formatOwnersDisplay(c),
-    "Status": getRowStatusLabel(c),
-    "Approved": c.approved ? "Yes" : "No",
-    "Approved At": c.approved_at ? fmtDate(c.approved_at) : "",
-    "Approved By": c.approved_by || ""
-  }));
+  const rows = filtered.map(c => {
+    const customColsObj = {};
+    customColumnsMeta.forEach(col => {
+      customColsObj[col.col_label] = c[col.col_key] ?? "";
+    });
+    return {
+      "Date Added": fmtDate(c.created_at),
+      "Stage": c.done_stage || "",
+      "To-Do": c.todo_stage || todoForStage(c.done_stage) || "",
+      "Follow-up Date": fmtDate(c.followup_date),
+      "Company/Project": c.company || "",
+      "Contact Person": getVisibleColumnValue(c, "contact", ""),
+      "Phone": getVisibleColumnValue(c, "phone", ""),
+      "Email": getVisibleColumnValue(c, "email", ""),
+      "Client Name": c.client_name || "",
+      "Client Location": getVisibleColumnValue(c, "client_location", ""),
+      "Client Address": getVisibleColumnValue(c, "client_address", ""),
+      "Project ID": getVisibleColumnValue(c, "project_id", ""),
+      "Project Name": c.project_name || "",
+      "Project Location": getVisibleColumnValue(c, "project_location", ""),
+      "Project Address": getVisibleColumnValue(c, "project_address", ""),
+      "Builder Name": getVisibleColumnValue(c, "builder_name", ""),
+      "Architect": getVisibleColumnValue(c, "architect", ""),
+      "Other Contact": getVisibleColumnValue(c, "other_contact", ""),
+      "AD Door": c.ad_door || "",
+      "Lifts": c.lifts || "",
+      "Generators": c.generators || "",
+      "Tiles": c.tiles || "",
+      "Wooden Flooring": c.wooden_flooring || "",
+      ...customColsObj,
+      "Bottom Rate": c.bottom_rate ?? "",
+      "Remark": c.remark || "",
+      "Remark Log": formatRemarkLogSummary(c),
+      "Notes": c.notes || "",
+      "Owners": formatOwnersDisplay(c),
+      "Status": getRowStatusLabel(c),
+      "Approved": c.approved ? "Yes" : "No",
+      "Approved At": c.approved_at ? fmtDate(c.approved_at) : "",
+      "Approved By": c.approved_by || ""
+    };
+  });
   const ws = XLSX.utils.json_to_sheet(rows);
   const headers = Object.keys(rows[0]);
   ws["!cols"] = headers.map(h => ({
@@ -2559,6 +2789,8 @@ clientForm.addEventListener("submit", async (e) => {
       : [currentUser.email.trim().toLowerCase()];
   }
 
+  const customVals = readCustomColumnFormValues();
+
   const payload = {
     company: document.getElementById("companyName").value.trim(),
     contact: document.getElementById("contactPerson").value.trim(),
@@ -2579,6 +2811,7 @@ clientForm.addEventListener("submit", async (e) => {
     generators: document.getElementById("generators").value.trim(),
     tiles: document.getElementById("tiles").value.trim(),
     wooden_flooring: document.getElementById("woodenFlooring").value.trim(),
+    ...customVals,
     bottom_rate: parsedRate,
     remark: newRemark,
     remark_log: nextLog,
@@ -2662,6 +2895,7 @@ function loadForEdit(id) {
   document.getElementById("generators").value = c.generators || "";
   document.getElementById("tiles").value = c.tiles || "";
   document.getElementById("woodenFlooring").value = c.wooden_flooring || "";
+  setCustomColumnFormValues(c);
   document.getElementById("bottomRate").value = c.bottom_rate ?? "";
   document.getElementById("doneStage").value = c.done_stage || "";
   document.getElementById("followupDate").value = c.followup_date || "";
@@ -2702,6 +2936,7 @@ function resetForm() {
   document.getElementById("generators").value = "";
   document.getElementById("tiles").value = "";
   document.getElementById("woodenFlooring").value = "";
+  setCustomColumnFormValues(null);
   document.getElementById("bottomRate").value = "";
   document.getElementById("formMsg").textContent = "";
   document.getElementById("formTitle").textContent = "➕ Add New Client / Project";
