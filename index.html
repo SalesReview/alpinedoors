@@ -1730,6 +1730,8 @@ async function showApp(user, skipExpiryCheck = false) {
   if (selectLeadTh) selectLeadTh.style.display = admin ? "" : "none";
   ownerRow.style.display = admin ? "grid" : "none";
 
+  await loadKnownUsers();
+  await loadOwnerColumnPermissions();
   await loadCustomClientColumns();
   syncAdminOnlyFormFields();
   syncFormDeleteButtonVisibility();
@@ -1737,8 +1739,6 @@ async function showApp(user, skipExpiryCheck = false) {
   loginScreen.classList.remove("active");
   appScreen.classList.add("active");
 
-  await loadKnownUsers();
-  await loadOwnerColumnPermissions();
   if (admin) {
     renderOwnerChecklist(formOwnersChecklist, [currentUser.email]);
     renderColumnPermissionsTab();
@@ -1773,7 +1773,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   });
 });
 
-/* ============ ADMIN ADD COLUMN FROM UI (AUTO-UPDATES SUPABASE SQL) ============ */
+/* ============ ADMIN ADD COLUMN FROM UI (AUTO-UPDATES SUPABASE SQL & UI CHECKBOXES) ============ */
 const newColLabelInput = document.getElementById("newColLabelInput");
 const newColKeyInput = document.getElementById("newColKeyInput");
 const newColTypeSelect = document.getElementById("newColTypeSelect");
@@ -1788,6 +1788,38 @@ if (newColLabelInput && newColKeyInput) {
   newColKeyInput.addEventListener("input", () => {
     newColKeyInput.dataset.manual = newColKeyInput.value.trim() ? "1" : "";
   });
+}
+
+async function grantNewColumnToExistingOwners(colKey) {
+  const cleanKey = String(colKey || "").trim();
+  if (!cleanKey) return;
+
+  let changedAny = false;
+  Object.keys(ownerColumnPermissions).forEach((ownerEmail) => {
+    const list = ownerColumnPermissions[ownerEmail];
+    if (Array.isArray(list) && !list.includes(cleanKey)) {
+      list.push(cleanKey);
+      changedAny = true;
+    }
+  });
+
+  if (changedAny) {
+    saveLocalColumnPermissions(ownerColumnPermissions);
+    if (!colPermTableMissing) {
+      for (const ownerEmail of Object.keys(ownerColumnPermissions)) {
+        const cols = ownerColumnPermissions[ownerEmail];
+        if (Array.isArray(cols)) {
+          await supabaseClient
+            .from("owner_column_permissions")
+            .upsert([{
+              owner_email: ownerEmail,
+              allowed_columns: cols,
+              updated_at: new Date().toISOString()
+            }], { onConflict: "owner_email" });
+        }
+      }
+    }
+  }
 }
 
 if (addDynamicColBtn) {
@@ -1826,16 +1858,24 @@ if (addDynamicColBtn) {
       return;
     }
 
-    if (newColLabelInput) newColLabelInput.value = "";
-    if (newColKeyInput) {
-      newColKeyInput.value = "";
-      newColKeyInput.dataset.manual = "";
+    const createdKey = data?.col_key || key;
+    const createdLabel = data?.col_label || label;
+
+    // Optimistically ensure metadata includes the new column even if read replica lags
+    if (!customColumnsMeta.some(c => c.col_key === createdKey)) {
+      customColumnsMeta.push({
+        col_key: createdKey,
+        col_label: createdLabel,
+        col_type: data?.col_type || colType
+      });
+      rebuildClientColumnsList();
     }
 
+    await grantNewColumnToExistingOwners(createdKey);
     await loadCustomClientColumns();
     renderColumnPermissionsTab();
     await refreshAll();
-    toast(`Column "${data?.col_label || label}" added to Supabase ✓`, "success");
+    toast(`Column "${createdLabel}" added and shown in UI ✓`, "success");
   });
 }
 
@@ -1989,8 +2029,6 @@ function getUserAccessibleClients(clients) {
   return clients.filter(c => {
     if (isHiddenForCurrentUser(c)) return false;
     const owners = getAssignedOwners(c);
-    // If multi-owner assignment is populated on records, enforce assignment match;
-    // fallback to created_by only if no owner is set at all.
     if (owners.length > 0) {
       return owners.includes(email);
     }
