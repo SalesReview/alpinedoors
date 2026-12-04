@@ -13,9 +13,7 @@ body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background: #f5f3f0; 
 body.print-blocked { display: none !important; }
 .screen { display: none; } .screen.active { display: block; }
 
-@media print {
-  body { display: none !important; }
-}
+@media print { body { display: none !important; } }
 
 #loginScreen { display: none; min-height: 100vh; align-items: center; justify-content: center; background: linear-gradient(135deg, #6b4226, #a67c52); }
 #loginScreen.active { display: flex; }
@@ -94,9 +92,12 @@ body.print-blocked { display: none !important; }
 .clear-filters-btn { background: #ede4da; color: #52321c; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 13px; }
 .clear-filters-btn:hover { background: #dfd1c2; }
 .result-count { font-size: 13px; color: #6b5d52; font-weight: 600; }
+.bulk-assign-btn { background: #6f42c1; color: #fff; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 13px; display: none; }
+.bulk-assign-btn.show { display: inline-flex; align-items: center; gap: 6px; }
+.bulk-assign-btn:hover { background: #5a34a0; }
 
 .table-wrap { overflow-x: auto; overflow-y: visible; background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 2px 14px rgba(107,66,38,.08); }
-#clientsTable { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 3100px; }
+#clientsTable { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 3200px; }
 #clientsTable td { padding: 8px 9px; border-bottom: 1px solid #ede4da; text-align: left; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 #clientsTable th { padding: 10px 9px; border-bottom: 1px solid #ede4da; text-align: left; white-space: nowrap; background: #f3ece4; font-weight: 700; color: #52321c; position: sticky; top: 0; user-select: none; overflow: visible; z-index: 20; }
 #clientsTable tbody tr:hover { background: #faf6f1; }
@@ -107,47 +108,20 @@ body.print-blocked { display: none !important; }
 #clientsTable tr.not-approved-row:hover { background: #ffe0b2; }
 #clientsTable tr.no-response-row { background: #eceff1; opacity: 0.9; }
 #clientsTable tr.no-response-row:hover { background: #cfd8dc; }
+#clientsTable tr.selected-row { outline: 2px solid #6f42c1; outline-offset: -2px; }
 .masked-val { color: #9c8e82; font-style: italic; }
+.row-select-cell { width: 36px; min-width: 36px; text-align: center; }
+.row-select-cell input { width: 16px; height: 16px; cursor: pointer; }
 
-/* Fixed-height scrollable Remark Log cell */
-#clientsTable td.remark-log-cell {
-  white-space: normal !important;
-  min-width: 240px;
-  max-width: 300px !important;
-  padding: 6px 9px;
-  vertical-align: middle;
-}
-.remark-log-scroll {
-  max-height: 52px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-right: 4px;
-  font-size: 11.5px;
-  color: #52321c;
-  line-height: 1.35;
-}
-.remark-log-scroll div {
-  margin-bottom: 3px;
-}
-.remark-log-scroll div:last-child {
-  margin-bottom: 0;
-}
-.remark-log-scroll::-webkit-scrollbar {
-  width: 5px;
-}
-.remark-log-scroll::-webkit-scrollbar-track {
-  background: #f3ece4;
-  border-radius: 4px;
-}
-.remark-log-scroll::-webkit-scrollbar-thumb {
-  background: #b89f87;
-  border-radius: 4px;
-}
-.remark-log-scroll::-webkit-scrollbar-thumb:hover {
-  background: #8c6a4a;
-}
+#clientsTable td.remark-log-cell { white-space: normal !important; min-width: 240px; max-width: 300px !important; padding: 6px 9px; vertical-align: middle; }
+.remark-log-scroll { max-height: 52px; overflow-y: auto; overflow-x: hidden; padding-right: 4px; font-size: 11.5px; color: #52321c; line-height: 1.35; }
+.remark-log-scroll div { margin-bottom: 3px; }
+.remark-log-scroll div:last-child { margin-bottom: 0; }
+.remark-log-scroll::-webkit-scrollbar { width: 5px; }
+.remark-log-scroll::-webkit-scrollbar-track { background: #f3ece4; border-radius: 4px; }
+.remark-log-scroll::-webkit-scrollbar-thumb { background: #b89f87; border-radius: 4px; }
+.remark-log-scroll::-webkit-scrollbar-thumb:hover { background: #8c6a4a; }
 
-/* Inline Remark cell (user & admin) */
 .remark-cell { overflow: visible !important; max-width: none !important; min-width: 210px; }
 .remark-inline-wrap { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; }
 .remark-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 155px; color: #2b2320; }
@@ -157,31 +131,20 @@ body.print-blocked { display: none !important; }
 .remark-save-btn { background: #2d8e47; color: #fff; }
 .remark-cancel-btn { background: #ede4da; color: #52321c; }
 
-/* Inline Bottom Rate cell */
-.rate-cell { overflow: visible !important; max-width: none !important; }
-.rate-inline-wrap { display: inline-flex; align-items: center; gap: 6px; }
-.rate-val { font-weight: 700; color: #3a2a1e; min-width: 48px; }
-.rate-input { width: 96px; padding: 5px 8px; border: 1px solid #6b4226; border-radius: 5px; font-size: 12.5px; font-weight: 600; background: #fff; }
-.rate-mini-btn { padding: 4px 8px; border: none; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 700; white-space: nowrap; }
-.rate-edit-btn { background: #1a73e8; color: #fff; }
-.rate-save-btn { background: #2d8e47; color: #fff; }
-.rate-cancel-btn { background: #ede4da; color: #52321c; }
-.rate-req-btn { background: #ff9800; color: #fff; }
-.rate-req-pending { display: inline-block; background: #fff3e0; color: #e65100; border: 1px solid #ffb74d; padding: 3px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; }
-.rate-reassign-btn { background: #6f42c1; color: #fff; }
+.rate-cell, .fees-cell { overflow: visible !important; max-width: none !important; }
+.rate-inline-wrap, .fees-inline-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.rate-val, .fees-val { font-weight: 700; color: #3a2a1e; min-width: 48px; }
+.rate-input, .fees-input { width: 96px; padding: 5px 8px; border: 1px solid #6b4226; border-radius: 5px; font-size: 12.5px; font-weight: 600; background: #fff; }
+.rate-mini-btn, .fees-mini-btn { padding: 4px 8px; border: none; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.rate-edit-btn, .fees-edit-btn { background: #1a73e8; color: #fff; }
+.rate-save-btn, .fees-save-btn { background: #2d8e47; color: #fff; }
+.rate-cancel-btn, .fees-cancel-btn { background: #ede4da; color: #52321c; }
+.rate-req-btn, .fees-req-btn { background: #ff9800; color: #fff; }
+.rate-req-pending, .fees-req-pending { display: inline-block; background: #fff3e0; color: #e65100; border: 1px solid #ffb74d; padding: 3px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; }
+.rate-reassign-btn, .fees-reassign-btn { background: #6f42c1; color: #fff; }
 
-.map-link {
-  color: #1a73e8;
-  font-weight: 600;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.map-link:hover {
-  text-decoration: underline;
-  color: #1254ab;
-}
+.map-link { color: #1a73e8; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.map-link:hover { text-decoration: underline; color: #1254ab; }
 
 .th-inner { display: inline-flex; align-items: center; gap: 6px; position: relative; }
 .filter-btn { background: none; border: 1px solid #c8bfb5; color: #6b4226; padding: 2px 7px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 700; line-height: 1; }
@@ -248,7 +211,6 @@ body.print-blocked { display: none !important; }
 .save-all-btn { background: #6b4226; color: #fff; border: none; padding: 13px 28px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 15px; margin-top: 18px; }
 .save-all-btn:hover { background: #52321c; }
 
-/* Master Column Permissions Tab */
 .col-perm-card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 18px; box-shadow: 0 2px 14px rgba(107,66,38,.08); border-top: 3px solid #6b4226; }
 .col-perm-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #ede4da; }
 .col-perm-owner { font-size: 15px; font-weight: 700; color: #3a2a1e; }
@@ -263,10 +225,16 @@ body.print-blocked { display: none !important; }
 .col-perm-check:hover { background: #f3ece4; }
 .col-perm-check input { width: auto; margin: 0; cursor: pointer; }
 
-/* Admin Add Column Box */
 .admin-add-col-box { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; padding: 14px; background: #faf6f1; border: 1px solid #e5ddd5; border-radius: 10px; }
 .admin-add-col-box input, .admin-add-col-box select { padding: 9px 12px; border: 1px solid #d0c8c0; border-radius: 7px; font-size: 13px; background: #fff; }
 .admin-add-col-box input:focus, .admin-add-col-box select:focus { outline: none; border-color: #6b4226; }
+
+.access-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e5ddd5; flex-wrap: wrap; }
+.access-row label { font-size: 12.5px; font-weight: 600; color: #52321c; }
+.access-row input[type=date] { padding: 6px 10px; border: 1px solid #d0c8c0; border-radius: 6px; font-size: 12.5px; }
+.access-row button { padding: 6px 12px; border: none; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.access-renew-btn { background: #2d8e47; color: #fff; }
+.access-row .access-current { font-size: 12px; color: #6b5d52; margin-left: auto; }
 
 #toastContainer { position: fixed; top: 80px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
 .toast { background: #3a2a1e; color: #fff; padding: 13px 20px; border-radius: 8px; font-size: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.28); animation: slideIn .3s ease; max-width: 340px; }
@@ -349,12 +317,16 @@ body.print-blocked { display: none !important; }
         Show No Response (Auto-Hidden)
       </label>
       <span id="resultCount" class="result-count"></span>
+      <button id="bulkAssignBtn" class="bulk-assign-btn" title="Assign selected leads to multiple owners">↪ Bulk Assign Selected</button>
       <button id="clearFiltersBtn" class="clear-filters-btn">✖ Clear All Filters</button>
     </div>
     <div class="table-wrap">
       <table id="clientsTable">
         <thead>
           <tr id="clientsTheadRow">
+            <th data-col="row_select" class="row-select-cell" style="display:none;">
+              <input type="checkbox" id="selectAllRows" title="Select all visible rows" />
+            </th>
             <th data-col="created_at"><div class="th-inner">Date Added <button type="button" class="filter-btn" data-col="created_at">▾</button></div></th>
             <th data-col="done_stage"><div class="th-inner">Stage <button type="button" class="filter-btn" data-col="done_stage">▾</button></div></th>
             <th data-col="todo_stage"><div class="th-inner">To-Do <button type="button" class="filter-btn" data-col="todo_stage">▾</button></div></th>
@@ -379,6 +351,7 @@ body.print-blocked { display: none !important; }
             <th data-col="tiles"><div class="th-inner">Tiles <button type="button" class="filter-btn" data-col="tiles">▾</button></div></th>
             <th data-col="wooden_flooring"><div class="th-inner">Wooden Flooring <button type="button" class="filter-btn" data-col="wooden_flooring">▾</button></div></th>
             <th data-col="bottom_rate"><div class="th-inner">Bottom Rate <button type="button" class="filter-btn" data-col="bottom_rate">▾</button></div></th>
+            <th data-col="fees_accepted"><div class="th-inner">Fees Accepted <button type="button" class="filter-btn" data-col="fees_accepted">▾</button></div></th>
             <th data-col="remark"><div class="th-inner">Remark <button type="button" class="filter-btn" data-col="remark">▾</button></div></th>
             <th data-col="remark_log"><div class="th-inner">Remark Log <button type="button" class="filter-btn" data-col="remark_log">▾</button></div></th>
             <th data-col="assigned_to"><div class="th-inner">Owners <button type="button" class="filter-btn" data-col="assigned_to">▾</button></div></th>
@@ -478,7 +451,9 @@ body.print-blocked { display: none !important; }
         <label class="form-field">Bottom Rate
           <input type="number" id="bottomRate" min="0" step="0.01" placeholder="e.g. 4500" />
         </label>
-        <div></div>
+        <label class="form-field">Fees Accepted
+          <input type="number" id="feesAccepted" min="0" step="0.01" placeholder="e.g. 5000" />
+        </label>
       </div>
 
       <div id="customColumnsFormSection" style="display:none;">
@@ -603,15 +578,18 @@ body.print-blocked { display: none !important; }
   </div>
 </div>
 
-<!-- REASSIGN MODAL (admin only, supports multiple owners) -->
+<!-- REASSIGN MODAL (admin only, supports single + bulk multi-owner assignment + login access date) -->
 <div id="reassignModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reassignTitle">
   <div class="modal-card">
     <h3 id="reassignTitle">↪ Reassign Client Owners</h3>
-    <p class="modal-sub">Select one or more owners. This will remove the "Not Approved" status and make the client visible to each selected owner.</p>
+    <p class="modal-sub" id="reassignSubtitle">Select one or more owners. This will remove the "Not Approved" status and make the client visible to each selected owner.</p>
     <div style="margin-bottom:12px;">
       <div style="font-size:13px;font-weight:600;color:#52321c;margin-bottom:6px;">Assigned Owners</div>
       <div id="reassignOwnersChecklist" class="multi-owner-box"></div>
     </div>
+    <label class="field-label">Login Access Valid Until (Optional — Renews without password change)
+      <input type="date" id="reassignAccessUntilInput" />
+    </label>
     <p id="reassignError" class="error"></p>
     <div class="modal-actions">
       <button type="button" id="cancelReassignBtn" class="modal-btn-cancel">Cancel</button>
@@ -623,7 +601,7 @@ body.print-blocked { display: none !important; }
 <div id="toastContainer"></div>
 
 <script>
-/* ============ UI DETERRENCE (RIGHT-CLICK, COPY, PRINT SCREEN, DEVTOOLS/VIEW-SOURCE KEYS) ============ */
+/* ============ UI DETERRENCE ============ */
 (function installUiRestrictions() {
   let lastRestrictionToastAt = 0;
   function notifyRestricted(msg) {
@@ -633,73 +611,40 @@ body.print-blocked { display: none !important; }
       if (typeof toast === "function") toast(msg, "error", 2200);
     }
   }
-
-  document.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-    notifyRestricted("Right-click is disabled");
-  }, true);
-
+  document.addEventListener("contextmenu", (e) => { e.preventDefault(); notifyRestricted("Right-click is disabled"); }, true);
   ["copy", "cut", "selectstart"].forEach((evtName) => {
     document.addEventListener(evtName, (e) => {
       const target = e.target;
       const isEditable = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA");
       if (evtName === "selectstart" && isEditable) return;
       e.preventDefault();
-      if (evtName === "copy" || evtName === "cut") {
-        notifyRestricted("Copying is disabled");
-      }
+      if (evtName === "copy" || evtName === "cut") notifyRestricted("Copying is disabled");
     }, true);
   });
-
   window.addEventListener("keydown", (e) => {
     const key = (e.key || "").toLowerCase();
     const ctrlOrMeta = e.ctrlKey || e.metaKey;
-
     if (e.key === "PrintScreen" || key === "printscreen") {
       e.preventDefault();
       document.body.classList.add("print-blocked");
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText("").catch(() => {});
-      }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText("").catch(() => {});
       setTimeout(() => document.body.classList.remove("print-blocked"), 1200);
       notifyRestricted("Print Screen is restricted");
       return;
     }
-
-    if (ctrlOrMeta && key === "p") {
-      e.preventDefault();
-      notifyRestricted("Printing is disabled");
-      return;
-    }
-
+    if (ctrlOrMeta && key === "p") { e.preventDefault(); notifyRestricted("Printing is disabled"); return; }
     if (ctrlOrMeta && (key === "u" || key === "c" || key === "x" || key === "a" || key === "s")) {
-      if (key === "u" || key === "s") {
-        e.preventDefault();
-        notifyRestricted("Shortcut disabled");
-        return;
-      }
+      if (key === "u" || key === "s") { e.preventDefault(); notifyRestricted("Shortcut disabled"); return; }
       const active = document.activeElement;
       const inField = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
-      if (!inField) {
-        e.preventDefault();
-        notifyRestricted("Shortcut disabled");
-        return;
-      }
+      if (!inField) { e.preventDefault(); notifyRestricted("Shortcut disabled"); return; }
     }
-
-    if (
-      e.key === "F12" ||
-      (ctrlOrMeta && e.shiftKey && (key === "i" || key === "j" || key === "c" || key === "k"))
-    ) {
-      e.preventDefault();
-      notifyRestricted("Developer tools shortcut is disabled");
+    if (e.key === "F12" || (ctrlOrMeta && e.shiftKey && (key === "i" || key === "j" || key === "c" || key === "k"))) {
+      e.preventDefault(); notifyRestricted("Developer tools shortcut is disabled");
     }
   }, true);
-
   window.addEventListener("keyup", (e) => {
-    if (e.key === "PrintScreen" || (e.key || "").toLowerCase() === "printscreen") {
-      document.body.classList.remove("print-blocked");
-    }
+    if (e.key === "PrintScreen" || (e.key || "").toLowerCase() === "printscreen") document.body.classList.remove("print-blocked");
   }, true);
 })();
 
@@ -713,6 +658,7 @@ const AUTO_HIDE_DAYS = 14;
 const COL_PERM_STORAGE_KEY = "srm_doors_owner_column_permissions_v1";
 
 const BASE_CLIENT_COLUMNS = [
+  { key: "row_select", label: "Select" },
   { key: "created_at", label: "Date Added" },
   { key: "done_stage", label: "Stage" },
   { key: "todo_stage", label: "To-Do" },
@@ -737,6 +683,7 @@ const BASE_CLIENT_COLUMNS = [
   { key: "tiles", label: "Tiles" },
   { key: "wooden_flooring", label: "Wooden Flooring" },
   { key: "bottom_rate", label: "Bottom Rate" },
+  { key: "fees_accepted", label: "Fees Accepted" },
   { key: "remark", label: "Remark" },
   { key: "remark_log", label: "Remark Log" },
   { key: "assigned_to", label: "Owners" },
@@ -757,7 +704,7 @@ let currentClients = [];
 let currentUser = null;
 let currentRole = "salesperson";
 let knownUsers = [];
-let ownerColumnPermissions = {}; // { [email]: string[] of allowed column keys }
+let ownerColumnPermissions = {};
 let colPermTableMissing = false;
 
 let activeFilters = {};
@@ -766,8 +713,11 @@ let showNoResponse = false;
 let openFilterCol = null;
 
 let reassignClientId = null;
+let reassignMode = "single"; // "single" | "bulk"
 let editingRateRowId = null;
 let editingRemarkRowId = null;
+let editingFeesRowId = null;
+let selectedClientIds = new Set();
 
 const FALLBACK_WA_TPL =
 `*Greetings from SRM Doors!*
@@ -827,12 +777,16 @@ const addClientTabBtn = document.getElementById("addClientTabBtn");
 const colPermTabBtn = document.getElementById("colPermTabBtn");
 const ownerRow = document.getElementById("ownerRow");
 const formOwnersChecklist = document.getElementById("formOwnersChecklist");
+const bulkAssignBtn = document.getElementById("bulkAssignBtn");
+const selectAllRowsCb = document.getElementById("selectAllRows");
 
 const reassignModal = document.getElementById("reassignModal");
 const reassignOwnersChecklist = document.getElementById("reassignOwnersChecklist");
+const reassignAccessUntilInput = document.getElementById("reassignAccessUntilInput");
 const reassignError = document.getElementById("reassignError");
 const cancelReassignBtn = document.getElementById("cancelReassignBtn");
 const confirmReassignBtn = document.getElementById("confirmReassignBtn");
+const reassignSubtitle = document.getElementById("reassignSubtitle");
 
 /* ============ UTILITIES ============ */
 function toast(msg, type = "info", duration = 3000) {
@@ -884,17 +838,12 @@ function syncAdminOnlyFormFields() {
     const inp = document.getElementById(inpId);
     if (inp) inp.disabled = !admin;
   });
-  document.querySelectorAll(".custom-col-form-input").forEach(inp => {
-    inp.disabled = !admin;
-  });
+  document.querySelectorAll(".custom-col-form-input").forEach(inp => { inp.disabled = !admin; });
 }
 function parseRemarkLog(rawLog) {
   if (Array.isArray(rawLog)) return rawLog;
   if (typeof rawLog === "string" && rawLog.trim()) {
-    try {
-      const parsed = JSON.parse(rawLog);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch { return []; }
+    try { const parsed = JSON.parse(rawLog); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
   }
   return [];
 }
@@ -906,11 +855,10 @@ function formatRemarkLogSummary(c) {
     .join(" | ");
 }
 
-/* ---- Dynamic Custom Columns (Supabase SQL RPC + Metadata Sync) ---- */
+/* ---- Dynamic Custom Columns ---- */
 function sanitizeColumnKey(rawKey, fallbackLabel = "") {
   const base = String(rawKey || fallbackLabel || "")
-    .trim()
-    .toLowerCase()
+    .trim().toLowerCase()
     .replace(/[^a-z0-9_]+/g, "_")
     .replace(/^_+|_+$/g, "");
   if (!base) return "";
@@ -942,11 +890,8 @@ function rebuildClientColumnsList() {
     th.className = "custom-dynamic-th";
     th.setAttribute("data-col", col.key);
     th.innerHTML = `<div class="th-inner">${escapeHtml(col.label)} <button type="button" class="filter-btn" data-col="${escapeHtml(col.key)}">▾</button></div>`;
-    if (actionsTh) {
-      theadRow.insertBefore(th, actionsTh);
-    } else {
-      theadRow.appendChild(th);
-    }
+    if (actionsTh) theadRow.insertBefore(th, actionsTh);
+    else theadRow.appendChild(th);
   });
 
   renderCustomColumnFormInputs();
@@ -956,13 +901,7 @@ function renderCustomColumnFormInputs() {
   const sec = document.getElementById("customColumnsFormSection");
   const grid = document.getElementById("customColumnsFormGrid");
   if (!sec || !grid) return;
-
-  if (!customColumnsMeta.length) {
-    sec.style.display = "none";
-    grid.innerHTML = "";
-    return;
-  }
-
+  if (!customColumnsMeta.length) { sec.style.display = "none"; grid.innerHTML = ""; return; }
   sec.style.display = "block";
   grid.innerHTML = customColumnsMeta.map(col => {
     const inputType = col.col_type === "number" || col.col_type === "integer"
@@ -984,9 +923,8 @@ function readCustomColumnFormValues() {
     const key = inp.dataset.colKey;
     const colType = inp.dataset.colType || "text";
     if (!key) return;
-    if (colType === "boolean") {
-      vals[key] = Boolean(inp.checked);
-    } else if (colType === "number" || colType === "integer") {
+    if (colType === "boolean") vals[key] = Boolean(inp.checked);
+    else if (colType === "number" || colType === "integer") {
       const raw = inp.value.trim();
       vals[key] = raw === "" ? null : Number(raw);
     } else if (colType === "date") {
@@ -1012,12 +950,7 @@ async function loadCustomClientColumns() {
     .from("custom_client_columns")
     .select("col_key, col_label, col_type")
     .order("created_at", { ascending: true });
-
-  if (!error && Array.isArray(data)) {
-    customColumnsMeta = data;
-  } else {
-    customColumnsMeta = [];
-  }
+  customColumnsMeta = (!error && Array.isArray(data)) ? data : [];
   rebuildClientColumnsList();
 }
 
@@ -1032,12 +965,10 @@ function getAssignedOwners(c) {
   } else if (typeof c.assigned_owners === "string" && c.assigned_owners.trim()) {
     try {
       const parsed = JSON.parse(c.assigned_owners);
-      if (Array.isArray(parsed)) {
-        parsed.forEach(e => {
-          const clean = String(e || "").trim().toLowerCase();
-          if (clean && !list.includes(clean)) list.push(clean);
-        });
-      }
+      if (Array.isArray(parsed)) parsed.forEach(e => {
+        const clean = String(e || "").trim().toLowerCase();
+        if (clean && !list.includes(clean)) list.push(clean);
+      });
     } catch {
       c.assigned_owners.split(",").forEach(part => {
         const clean = part.trim().toLowerCase();
@@ -1066,9 +997,7 @@ function isUserAssignedToClient(c, email) {
 }
 
 /* ---- Owner Column Visibility Permissions ---- */
-function getDefaultColumnKeys() {
-  return ALL_CLIENT_COLUMNS.map(col => col.key);
-}
+function getDefaultColumnKeys() { return ALL_CLIENT_COLUMNS.map(col => col.key); }
 
 function loadLocalColumnPermissions() {
   try {
@@ -1076,50 +1005,33 @@ function loadLocalColumnPermissions() {
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return (parsed && typeof parsed === "object") ? parsed : {};
-  } catch {
-    return {};
-  }
+  } catch { return {}; }
 }
-
 function saveLocalColumnPermissions(mapObj) {
-  try {
-    localStorage.setItem(COL_PERM_STORAGE_KEY, JSON.stringify(mapObj));
-  } catch { /* ignore */ }
+  try { localStorage.setItem(COL_PERM_STORAGE_KEY, JSON.stringify(mapObj)); } catch {}
 }
 
 async function loadOwnerColumnPermissions() {
   const localMap = loadLocalColumnPermissions();
   ownerColumnPermissions = { ...localMap };
-
   const { data, error } = await supabaseClient
     .from("owner_column_permissions")
     .select("owner_email, allowed_columns");
-
-  if (error) {
-    colPermTableMissing = true;
-    return;
-  }
-
+  if (error) { colPermTableMissing = true; return; }
   colPermTableMissing = false;
   (data || []).forEach(row => {
     const email = String(row.owner_email || "").trim().toLowerCase();
     if (!email) return;
-    if (Array.isArray(row.allowed_columns)) {
-      ownerColumnPermissions[email] = row.allowed_columns.map(String);
-    }
+    if (Array.isArray(row.allowed_columns)) ownerColumnPermissions[email] = row.allowed_columns.map(String);
   });
   saveLocalColumnPermissions(ownerColumnPermissions);
 }
 
 function getAllowedColumnsForUser(email) {
   const cleanEmail = String(email || "").trim().toLowerCase();
-  if (cleanEmail === ADMIN_EMAIL.toLowerCase()) {
-    return getDefaultColumnKeys();
-  }
+  if (cleanEmail === ADMIN_EMAIL.toLowerCase()) return getDefaultColumnKeys();
   const configured = ownerColumnPermissions[cleanEmail];
-  if (Array.isArray(configured)) {
-    return configured;
-  }
+  if (Array.isArray(configured)) return configured;
   return getDefaultColumnKeys();
 }
 
@@ -1150,10 +1062,11 @@ function renderOwnerChecklist(containerEl, selectedEmails = []) {
   containerEl.innerHTML = knownUsers.map(u => {
     const checked = selSet.has(u.email) ? "checked" : "";
     const roleTag = u.role === "admin" ? " (admin)" : "";
+    const expTag = u.access_expires_at ? ` — exp: ${fmtDate(u.access_expires_at)}` : "";
     return `
       <label class="multi-owner-item">
         <input type="checkbox" value="${escapeHtml(u.email)}" ${checked} />
-        <span>${escapeHtml(u.email)}${escapeHtml(roleTag)}</span>
+        <span>${escapeHtml(u.email)}${escapeHtml(roleTag)}${escapeHtml(expTag)}</span>
       </label>
     `;
   }).join("");
@@ -1172,7 +1085,7 @@ function getHiddenForList(c) {
     try {
       const parsed = JSON.parse(c.hidden_for);
       if (Array.isArray(parsed)) return parsed.map(e => String(e).trim().toLowerCase());
-    } catch { /* ignore */ }
+    } catch {}
   }
   return [];
 }
@@ -1182,7 +1095,6 @@ function isHiddenForCurrentUser(c) {
   return getHiddenForList(c).includes(email);
 }
 
-/* ---- Auto-Hide After Entry Date ("No Response") ---- */
 function isAutoExpiredNoResponse(c) {
   if (c.approved === true) return false;
   if (getHiddenForList(c).length > 0) return false;
@@ -1198,7 +1110,6 @@ function getRowStatusKey(c) {
   if (isAutoExpiredNoResponse(c)) return "no_response";
   return "pending";
 }
-
 function getRowStatusLabel(c) {
   const st = getRowStatusKey(c);
   if (st === "approved") return "Approved";
@@ -1206,32 +1117,18 @@ function getRowStatusLabel(c) {
   if (st === "no_response") return "No Response";
   return "Pending";
 }
-
-function isRowAutoHidden(c) {
-  return getRowStatusKey(c) === "no_response";
-}
+function isRowAutoHidden(c) { return getRowStatusKey(c) === "no_response"; }
 
 /* ---- Approved-only columns for non-admin user login ---- */
 const APPROVED_ONLY_USER_COLS = new Set([
-  "contact",
-  "phone",
-  "email",
-  "client_location",
-  "client_address",
-  "project_id",
-  "project_location",
-  "project_address",
-  "builder_name",
-  "architect",
-  "other_contact"
+  "contact","phone","email","client_location","client_address","project_id",
+  "project_location","project_address","builder_name","architect","other_contact"
 ]);
-
 function canViewRestrictedColumn(c, col) {
   if (isAdminUser()) return true;
   if (!APPROVED_ONLY_USER_COLS.has(col)) return true;
   return getRowStatusKey(c) === "approved";
 }
-
 function getVisibleColumnValue(c, col, fallback = "") {
   if (!canViewRestrictedColumn(c, col)) return "—";
   return c[col] ?? fallback;
@@ -1257,44 +1154,79 @@ function syncExportExcelState(rows) {
   }
 }
 
-/* ---- Bottom Rate Edit Quota & Request State ---- */
-function getRateEditsUsed(c) {
-  return Math.max(0, parseInt(c.bottom_rate_edits_used, 10) || 0);
-}
+/* ---- Bottom Rate Edit Quota ---- */
+function getRateEditsUsed(c) { return Math.max(0, parseInt(c.bottom_rate_edits_used, 10) || 0); }
 function getRateEditAllowance(c) {
   const val = parseInt(c.bottom_rate_edit_allowance, 10);
   return Number.isNaN(val) ? 1 : Math.max(1, val);
 }
-function canUserEditBottomRate(c) {
-  return getRateEditsUsed(c) < getRateEditAllowance(c);
-}
-function isRateEditRequested(c) {
-  return Boolean(c.bottom_rate_edit_requested);
-}
+function canUserEditBottomRate(c) { return getRateEditsUsed(c) < getRateEditAllowance(c); }
+function isRateEditRequested(c) { return Boolean(c.bottom_rate_edit_requested); }
 function formatBottomRateDisplay(val) {
   if (val === null || val === undefined || val === "") return "—";
   const num = Number(val);
-  if (!Number.isNaN(num)) {
-    return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  }
+  if (!Number.isNaN(num)) return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
   return String(val);
+}
+
+/* ---- Fees Accepted Edit Quota (mirror of Bottom Rate) ---- */
+function getFeesEditsUsed(c) { return Math.max(0, parseInt(c.fees_accepted_edits_used, 10) || 0); }
+function getFeesEditAllowance(c) {
+  const val = parseInt(c.fees_accepted_edit_allowance, 10);
+  return Number.isNaN(val) ? 1 : Math.max(1, val);
+}
+function canUserEditFees(c) { return getFeesEditsUsed(c) < getFeesEditAllowance(c); }
+function isFeesEditRequested(c) { return Boolean(c.fees_accepted_edit_requested); }
+function formatFeesDisplay(val) {
+  if (val === null || val === undefined || val === "") return "—";
+  const num = Number(val);
+  if (!Number.isNaN(num)) return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  return String(val);
+}
+
+/* ---- Access Expiry ---- */
+function isAccessExpired(profile) {
+  if (!profile) return false;
+  const exp = profile.access_expires_at;
+  if (!exp) return false;
+  const t = new Date(exp).getTime();
+  if (Number.isNaN(t)) return false;
+  return t < Date.now();
+}
+
+async function applyAccessDateForOwners(owners, dateStr) {
+  if (!dateStr || !Array.isArray(owners) || owners.length === 0) return;
+  const isoDate = new Date(dateStr + "T23:59:59").toISOString();
+  for (const ownerEmail of owners) {
+    if (ownerEmail === ADMIN_EMAIL.toLowerCase()) continue;
+    const { error } = await supabaseClient.rpc("renew_user_access", {
+      p_email: ownerEmail, p_new_expiry: isoDate
+    });
+    if (error) {
+      await supabaseClient.from("profiles").update({ access_expires_at: isoDate }).eq("email", ownerEmail);
+    }
+  }
 }
 
 /* ---- Known users ---- */
 async function loadKnownUsers() {
   const { data, error } = await supabaseClient
     .from("profiles")
-    .select("email, role")
+    .select("email, role, access_expires_at")
     .order("email", { ascending: true });
   if (error) {
-    knownUsers = [{ email: ADMIN_EMAIL, role: "admin" }];
+    knownUsers = [{ email: ADMIN_EMAIL, role: "admin", access_expires_at: null }];
     return;
   }
   const rows = (data || [])
-    .map(r => ({ email: (r.email || "").trim().toLowerCase(), role: r.role || "salesperson" }))
+    .map(r => ({
+      email: (r.email || "").trim().toLowerCase(),
+      role: r.role || "salesperson",
+      access_expires_at: r.access_expires_at || null
+    }))
     .filter(r => r.email);
   if (!rows.some(r => r.email === ADMIN_EMAIL.toLowerCase())) {
-    rows.unshift({ email: ADMIN_EMAIL, role: "admin" });
+    rows.unshift({ email: ADMIN_EMAIL, role: "admin", access_expires_at: null });
   }
   knownUsers = rows;
 }
@@ -1306,30 +1238,22 @@ function getSafeMapUrl(val) {
   if (/^https?:\/\//i.test(raw)) {
     try {
       const parsed = new URL(raw);
-      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-        return parsed.href;
-      }
-    } catch {
-      return null;
-    }
+      if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.href;
+    } catch { return null; }
   }
   return null;
 }
-
 function formatMapLocationCell(val, defaultLabel = "Open Map") {
   const raw = String(val ?? "").trim();
   if (!raw) return "";
   if (raw === "—") return `<span class="masked-val">—</span>`;
-
   const directUrl = getSafeMapUrl(raw);
   if (directUrl) {
     return `<a class="map-link" href="${escapeHtml(directUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(raw)}">📍 ${escapeHtml(defaultLabel)}</a>`;
   }
-
   const searchUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(raw)}`;
   return `<a class="map-link" href="${escapeHtml(searchUrl)}" target="_blank" rel="noopener noreferrer" title="Search on Google Maps: ${escapeHtml(raw)}">📍 ${escapeHtml(raw)}</a>`;
 }
-
 function formatPlainTextCell(val) {
   const raw = String(val ?? "");
   if (raw === "—") return `<span class="masked-val">—</span>`;
@@ -1342,7 +1266,6 @@ async function loadStageMap() {
     .from("stage_map").select("*").order("sort_order", { ascending: true });
   if (error) { toast("Failed to load stages: " + error.message, "error"); return; }
   stageMap = data || [];
-
   stageToTodo = {}; stageToWA = {}; stageToEmail = {};
   deadStages = new Set();
   stageMap.forEach(r => {
@@ -1351,7 +1274,6 @@ async function loadStageMap() {
     stageToEmail[r.stage] = r.email_template || FALLBACK_EMAIL_TPL;
     if (r.grp === "dead") deadStages.add(r.stage);
   });
-
   populateStageDropdowns();
   renderStageManageTable();
   renderDashboard(currentClients);
@@ -1375,7 +1297,7 @@ stageSelect.addEventListener("change", () => {
   if (todo) todoSelect.value = todo;
 });
 
-/* ============ AUTH & PASSWORD CHANGE ============ */
+/* ============ AUTH ============ */
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const email = document.getElementById("loginEmail").value.trim();
@@ -1394,6 +1316,8 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
   currentUser = null;
   editingRateRowId = null;
   editingRemarkRowId = null;
+  editingFeesRowId = null;
+  selectedClientIds.clear();
   changePasswordModal.classList.remove("open");
   reassignModal.classList.remove("open");
   appScreen.classList.remove("active");
@@ -1407,13 +1331,11 @@ function openPasswordModal() {
   changePasswordModal.classList.add("open");
   currentPasswordInput.focus();
 }
-
 function closePasswordModal() {
   changePasswordModal.classList.remove("open");
   changePasswordForm.reset();
   passwordModalError.textContent = "";
 }
-
 document.getElementById("changePasswordBtn").addEventListener("click", openPasswordModal);
 document.getElementById("cancelPasswordBtn").addEventListener("click", closePasswordModal);
 changePasswordModal.addEventListener("click", (e) => {
@@ -1427,54 +1349,27 @@ changePasswordForm.addEventListener("submit", async (e) => {
   const newPassword = newPasswordInput.value;
   const confirmPassword = confirmPasswordInput.value;
   const email = (currentUser?.email || "").trim();
+  if (!email) { passwordModalError.textContent = "Session missing user email. Please log in again."; return; }
+  if (!currentPassword) { passwordModalError.textContent = "Please enter your current password."; return; }
+  if (newPassword.length < 6) { passwordModalError.textContent = "Password must be at least 6 characters."; return; }
+  if (newPassword !== confirmPassword) { passwordModalError.textContent = "New passwords do not match."; return; }
+  if (currentPassword === newPassword) { passwordModalError.textContent = "New password must be different from your current password."; return; }
 
-  if (!email) {
-    passwordModalError.textContent = "Session missing user email. Please log in again.";
-    return;
-  }
-  if (!currentPassword) {
-    passwordModalError.textContent = "Please enter your current password.";
-    return;
-  }
-  if (newPassword.length < 6) {
-    passwordModalError.textContent = "Password must be at least 6 characters.";
-    return;
-  }
-  if (newPassword !== confirmPassword) {
-    passwordModalError.textContent = "New passwords do not match.";
-    return;
-  }
-  if (currentPassword === newPassword) {
-    passwordModalError.textContent = "New password must be different from your current password.";
-    return;
-  }
-
-  savePasswordBtn.disabled = true;
-  savePasswordBtn.textContent = "Verifying…";
-
-  const { error: verifyError } = await supabaseClient.auth.signInWithPassword({
-    email,
-    password: currentPassword
-  });
-
+  savePasswordBtn.disabled = true; savePasswordBtn.textContent = "Verifying…";
+  const { error: verifyError } = await supabaseClient.auth.signInWithPassword({ email, password: currentPassword });
   if (verifyError) {
-    savePasswordBtn.disabled = false;
-    savePasswordBtn.textContent = "Update Password";
+    savePasswordBtn.disabled = false; savePasswordBtn.textContent = "Update Password";
     passwordModalError.textContent = "Current password is incorrect.";
     return;
   }
-
   savePasswordBtn.textContent = "Updating…";
   const { error: updateError } = await supabaseClient.auth.updateUser({ password: newPassword });
-  savePasswordBtn.disabled = false;
-  savePasswordBtn.textContent = "Update Password";
-
+  savePasswordBtn.disabled = false; savePasswordBtn.textContent = "Update Password";
   if (updateError) {
     passwordModalError.textContent = updateError.message;
     toast("Password update failed: " + updateError.message, "error");
     return;
   }
-
   closePasswordModal();
   toast("Password updated successfully ✓", "success");
 });
@@ -1483,9 +1378,25 @@ async function showApp(user) {
   currentUser = user;
   document.getElementById("userEmail").textContent = user.email || "";
   const { data: profile } = await supabaseClient
-    .from("profiles").select("role").eq("id", user.id).single();
+    .from("profiles")
+    .select("role, access_expires_at")
+    .eq("id", user.id)
+    .single();
   currentRole = profile?.role || "salesperson";
+
   const admin = isAdminUser();
+
+  // Access expiry gate (admins bypass; renewing date lets user log in with existing password)
+  if (!admin && isAccessExpired(profile)) {
+    await supabaseClient.auth.signOut();
+    currentUser = null;
+    loginScreen.classList.add("active");
+    appScreen.classList.remove("active");
+    document.getElementById("loginError").textContent =
+      `Your access expired on ${fmtDate(profile.access_expires_at)}. Ask admin to renew your login date (no password change needed).`;
+    return;
+  }
+
   document.getElementById("userRole").textContent = admin ? "ADMIN" : currentRole;
 
   addClientTabBtn.style.display = admin ? "inline-block" : "none";
@@ -1505,6 +1416,12 @@ async function showApp(user) {
     renderOwnerChecklist(formOwnersChecklist, [currentUser.email]);
     renderColumnPermissionsTab();
   }
+
+  // Select-column visibility: only admin
+  const selectTh = theadRow.querySelector('th[data-col="row_select"]');
+  if (selectTh) selectTh.style.display = admin ? "" : "none";
+  if (bulkAssignBtn) bulkAssignBtn.classList.toggle("show", admin);
+
   await loadStageMap();
   await refreshAll();
 }
@@ -1529,13 +1446,11 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
     document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
-    if (btn.dataset.tab === "columnPermissions" && isAdminUser()) {
-      renderColumnPermissionsTab();
-    }
+    if (btn.dataset.tab === "columnPermissions" && isAdminUser()) renderColumnPermissionsTab();
   });
 });
 
-/* ============ ADMIN ADD COLUMN FROM UI (AUTO-UPDATES SUPABASE SQL) ============ */
+/* ============ ADMIN ADD COLUMN ============ */
 const newColLabelInput = document.getElementById("newColLabelInput");
 const newColKeyInput = document.getElementById("newColKeyInput");
 const newColTypeSelect = document.getElementById("newColTypeSelect");
@@ -1543,9 +1458,7 @@ const addDynamicColBtn = document.getElementById("addDynamicColBtn");
 
 if (newColLabelInput && newColKeyInput) {
   newColLabelInput.addEventListener("input", () => {
-    if (!newColKeyInput.dataset.manual) {
-      newColKeyInput.value = sanitizeColumnKey(newColLabelInput.value);
-    }
+    if (!newColKeyInput.dataset.manual) newColKeyInput.value = sanitizeColumnKey(newColLabelInput.value);
   });
   newColKeyInput.addEventListener("input", () => {
     newColKeyInput.dataset.manual = newColKeyInput.value.trim() ? "1" : "";
@@ -1554,46 +1467,23 @@ if (newColLabelInput && newColKeyInput) {
 
 if (addDynamicColBtn) {
   addDynamicColBtn.addEventListener("click", async () => {
-    if (!isAdminUser()) {
-      toast("Only admin can add columns", "error");
-      return;
-    }
+    if (!isAdminUser()) { toast("Only admin can add columns", "error"); return; }
     const label = (newColLabelInput?.value || "").trim();
     const key = sanitizeColumnKey(newColKeyInput?.value || label, label);
     const colType = newColTypeSelect?.value || "text";
-
-    if (!label) {
-      toast("Please enter a column label", "error");
-      return;
-    }
-    if (!key || !/^[a-z][a-z0-9_]{0,62}$/.test(key)) {
-      toast("Invalid SQL column key (use letters, numbers, underscores)", "error");
-      return;
-    }
+    if (!label) { toast("Please enter a column label", "error"); return; }
+    if (!key || !/^[a-z][a-z0-9_]{0,62}$/.test(key)) { toast("Invalid SQL column key", "error"); return; }
 
     addDynamicColBtn.disabled = true;
     addDynamicColBtn.textContent = "Adding to Supabase…";
-
     const { data, error } = await supabaseClient.rpc("admin_add_client_column", {
-      p_col_key: key,
-      p_col_label: label,
-      p_col_type: colType
+      p_col_key: key, p_col_label: label, p_col_type: colType
     });
-
     addDynamicColBtn.disabled = false;
     addDynamicColBtn.textContent = "➕ Add Column to Supabase";
-
-    if (error) {
-      toast("Failed to add column: " + error.message, "error");
-      return;
-    }
-
+    if (error) { toast("Failed to add column: " + error.message, "error"); return; }
     if (newColLabelInput) newColLabelInput.value = "";
-    if (newColKeyInput) {
-      newColKeyInput.value = "";
-      newColKeyInput.dataset.manual = "";
-    }
-
+    if (newColKeyInput) { newColKeyInput.value = ""; newColKeyInput.dataset.manual = ""; }
     await loadCustomClientColumns();
     renderColumnPermissionsTab();
     await refreshAll();
@@ -1601,14 +1491,12 @@ if (addDynamicColBtn) {
   });
 }
 
-/* ============ MASTER TAB: COLUMN PERMISSIONS ============ */
+/* ============ COLUMN PERMISSIONS TAB ============ */
 function renderColumnPermissionsTab() {
   const container = document.getElementById("columnPermissionsContainer");
   if (!container) return;
-
   const nonAdminUsers = knownUsers.filter(u => u.email !== ADMIN_EMAIL.toLowerCase());
   const ownersToShow = nonAdminUsers.length ? nonAdminUsers : knownUsers;
-
   if (!ownersToShow.length) {
     container.innerHTML = `<div class="col-perm-card"><p class="empty-row">No owner accounts found.</p></div>`;
     return;
@@ -1617,6 +1505,7 @@ function renderColumnPermissionsTab() {
   container.innerHTML = ownersToShow.map(u => {
     const allowedSet = new Set(getAllowedColumnsForUser(u.email));
     const checkboxesHtml = ALL_CLIENT_COLUMNS.map(col => {
+      if (col.key === "row_select") return "";
       const checked = allowedSet.has(col.key) ? "checked" : "";
       return `
         <label class="col-perm-check">
@@ -1625,6 +1514,11 @@ function renderColumnPermissionsTab() {
         </label>
       `;
     }).join("");
+
+    const expiry = u.access_expires_at ? fmtDate(u.access_expires_at) : "No expiry";
+    const expiryClass = (u.access_expires_at && new Date(u.access_expires_at).getTime() < Date.now()) ? "color:#c62828;font-weight:700;" : "";
+    const future = new Date(); future.setDate(future.getDate() + 30);
+    const defaultDate = future.toISOString().slice(0, 10);
 
     return `
       <div class="col-perm-card" data-owner-card="${escapeHtml(u.email)}">
@@ -1639,7 +1533,13 @@ function renderColumnPermissionsTab() {
             <button type="button" class="col-perm-mini-btn save-owner cp-save-one" data-owner="${escapeHtml(u.email)}">💾 Save for Owner</button>
           </div>
         </div>
-        <div class="col-perm-grid">${checkboxesHtml}</div>
+        <div class="access-row">
+          <label>🔐 Login Access Until:</label>
+          <input type="date" class="access-date-input" data-owner="${escapeHtml(u.email)}" value="${u.access_expires_at ? new Date(u.access_expires_at).toISOString().slice(0,10) : defaultDate}" />
+          <button type="button" class="access-renew-btn cp-renew-access" data-owner="${escapeHtml(u.email)}">Renew Login</button>
+          <span class="access-current" style="${expiryClass}">Current: ${escapeHtml(expiry)}</span>
+        </div>
+        <div class="col-perm-grid" style="margin-top:12px;">${checkboxesHtml}</div>
       </div>
     `;
   }).join("");
@@ -1650,18 +1550,36 @@ function renderColumnPermissionsTab() {
       container.querySelectorAll(`.col-perm-cb[data-owner="${CSS.escape(owner)}"]`).forEach(cb => cb.checked = true);
     });
   });
-
   container.querySelectorAll(".cp-clear-all").forEach(btn => {
     btn.addEventListener("click", () => {
       const owner = btn.dataset.owner;
       container.querySelectorAll(`.col-perm-cb[data-owner="${CSS.escape(owner)}"]`).forEach(cb => cb.checked = false);
     });
   });
-
   container.querySelectorAll(".cp-save-one").forEach(btn => {
     btn.addEventListener("click", async () => {
       await saveOwnerColumnPermission(btn.dataset.owner);
       toast(`Saved column visibility for ${btn.dataset.owner} ✓`, "success");
+    });
+  });
+  container.querySelectorAll(".cp-renew-access").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const owner = btn.dataset.owner;
+      const dateInput = container.querySelector(`.access-date-input[data-owner="${CSS.escape(owner)}"]`);
+      const dateVal = dateInput?.value;
+      if (!dateVal) { toast("Pick an expiry date first", "error"); return; }
+      const isoDate = new Date(dateVal + "T23:59:59").toISOString();
+      const { error } = await supabaseClient.rpc("renew_user_access", {
+        p_email: owner, p_new_expiry: isoDate
+      });
+      if (error) {
+        const { error: upErr } = await supabaseClient
+          .from("profiles").update({ access_expires_at: isoDate }).eq("email", owner);
+        if (upErr) { toast("Renew failed: " + upErr.message, "error"); return; }
+      }
+      await loadKnownUsers();
+      renderColumnPermissionsTab();
+      toast(`Login renewed for ${owner} until ${fmtDate(isoDate)} (password unchanged) ✓`, "success");
     });
   });
 }
@@ -1679,26 +1597,16 @@ async function saveOwnerColumnPermission(ownerEmail) {
   const cols = readCheckedColumnsForOwner(cleanEmail);
   ownerColumnPermissions[cleanEmail] = cols;
   saveLocalColumnPermissions(ownerColumnPermissions);
-
   const { error } = await supabaseClient
     .from("owner_column_permissions")
-    .upsert([{
-      owner_email: cleanEmail,
-      allowed_columns: cols,
-      updated_at: new Date().toISOString()
-    }], { onConflict: "owner_email" });
-
-  if (error && !colPermTableMissing) {
-    toast("Saved locally (DB sync note: " + error.message + ")", "info");
-  }
+    .upsert([{ owner_email: cleanEmail, allowed_columns: cols, updated_at: new Date().toISOString() }],
+      { onConflict: "owner_email" });
+  if (error && !colPermTableMissing) toast("Saved locally (DB sync note: " + error.message + ")", "info");
   applyColumnVisibilityToTable();
 }
 
 document.getElementById("saveAllColPermsBtn").addEventListener("click", async () => {
-  if (!isAdminUser()) {
-    toast("Only admin can save column permissions", "error");
-    return;
-  }
+  if (!isAdminUser()) { toast("Only admin can save column permissions", "error"); return; }
   const cards = [...document.querySelectorAll("#columnPermissionsContainer [data-owner-card]")];
   for (const card of cards) {
     const ownerEmail = card.getAttribute("data-owner-card");
@@ -1719,19 +1627,14 @@ function fillTemplate(tpl, c) {
     : (canViewRestrictedColumn(c, "other_contact") ? (c.other_contact || "") : "");
   const emailVal = getVisibleColumnValue(c, "email", "");
   const map = {
-    "{contact}": contactPerson,
-    "{contact_person}": contactPerson,
-    "{client_name}": clientName,
-    "{site_name}": siteName,
+    "{contact}": contactPerson, "{contact_person}": contactPerson,
+    "{client_name}": clientName, "{site_name}": siteName,
     "{company}": c.company || siteName,
-    "{phone}": phoneVal,
-    "{email}": emailVal,
-    "{stage}": stage,
-    "{todo}": todo,
+    "{phone}": phoneVal, "{email}": emailVal,
+    "{stage}": stage, "{todo}": todo,
     "{followup}": fmtDate(c.followup_date),
     "{bottom_rate}": c.bottom_rate ?? "",
-    "{remark}": c.remark || "",
-    "{notes}": c.notes || ""
+    "{remark}": c.remark || "", "{notes}": c.notes || ""
   };
   return Object.keys(map).reduce((acc, key) => acc.split(key).join(map[key]), tpl);
 }
@@ -1750,11 +1653,7 @@ function getUserAccessibleClients(clients) {
   return clients.filter(c => {
     if (isHiddenForCurrentUser(c)) return false;
     const owners = getAssignedOwners(c);
-    // If multi-owner assignment is populated on records, enforce assignment match;
-    // fallback to created_by only if no owner is set at all.
-    if (owners.length > 0) {
-      return owners.includes(email);
-    }
+    if (owners.length > 0) return owners.includes(email);
     return String(c.created_by || "").trim().toLowerCase() === email;
   });
 }
@@ -1762,6 +1661,8 @@ function getUserAccessibleClients(clients) {
 async function refreshAll() {
   const rawClients = await fetchClients();
   currentClients = getUserAccessibleClients(rawClients);
+  const visibleIds = new Set(currentClients.map(c => c.id));
+  [...selectedClientIds].forEach(id => { if (!visibleIds.has(id)) selectedClientIds.delete(id); });
   renderClients(currentClients);
   renderDashboard(currentClients);
 }
@@ -1783,26 +1684,15 @@ function renderDashboard(clients) {
     const todo = c.todo_stage || todoForStage(stage);
     if (todo) todoSummary[todo] = (todoSummary[todo] || 0) + 1;
   });
-
   const stageTbody = document.querySelector("#stageTable tbody");
   const todoTbody = document.querySelector("#todoTable tbody");
   stageTbody.innerHTML = ""; todoTbody.innerHTML = "";
-
   const stageKeys = Object.keys(stageSummary);
   const todoKeys = Object.keys(todoSummary);
-
-  if (stageKeys.length === 0) {
-    stageTbody.innerHTML = `<tr><td colspan="2" class="empty-row">No active stages yet</td></tr>`;
-  } else {
-    stageKeys.forEach(s => stageTbody.insertAdjacentHTML("beforeend",
-      `<tr><td>${escapeHtml(s)}</td><td>${stageSummary[s]}</td></tr>`));
-  }
-  if (todoKeys.length === 0) {
-    todoTbody.innerHTML = `<tr><td colspan="2" class="empty-row">No to-dos yet</td></tr>`;
-  } else {
-    todoKeys.forEach(s => todoTbody.insertAdjacentHTML("beforeend",
-      `<tr><td>${escapeHtml(s)}</td><td>${todoSummary[s]}</td></tr>`));
-  }
+  if (stageKeys.length === 0) stageTbody.innerHTML = `<tr><td colspan="2" class="empty-row">No active stages yet</td></tr>`;
+  else stageKeys.forEach(s => stageTbody.insertAdjacentHTML("beforeend", `<tr><td>${escapeHtml(s)}</td><td>${stageSummary[s]}</td></tr>`));
+  if (todoKeys.length === 0) todoTbody.innerHTML = `<tr><td colspan="2" class="empty-row">No to-dos yet</td></tr>`;
+  else todoKeys.forEach(s => todoTbody.insertAdjacentHTML("beforeend", `<tr><td>${escapeHtml(s)}</td><td>${todoSummary[s]}</td></tr>`));
 
   const noResponseCount = clients.filter(c => (isAdminUser() || !isHiddenForCurrentUser(c)) && isRowAutoHidden(c)).length;
   const totalActive = Object.values(stageSummary).reduce((a, b) => a + b, 0);
@@ -1823,8 +1713,11 @@ function getCellValueForFilter(c, col) {
   if (col === "todo_stage") return c.todo_stage || todoForStage(c.done_stage) || "(empty)";
   if (col === "bottom_rate") {
     return (c.bottom_rate === null || c.bottom_rate === undefined || c.bottom_rate === "")
-      ? "(empty)"
-      : String(c.bottom_rate);
+      ? "(empty)" : String(c.bottom_rate);
+  }
+  if (col === "fees_accepted") {
+    return (c.fees_accepted === null || c.fees_accepted === undefined || c.fees_accepted === "")
+      ? "(empty)" : String(c.fees_accepted);
   }
   if (col === "remark_log") return formatRemarkLogSummary(c) || "(empty)";
   if (!canViewRestrictedColumn(c, col)) return "—";
@@ -1841,7 +1734,6 @@ function getBaseAccessibleClients() {
 
 function getFilteredClients() {
   let list = getBaseAccessibleClients();
-
   if (globalSearchTerm.trim()) {
     const q = globalSearchTerm.trim().toLowerCase();
     list = list.filter(c => {
@@ -1851,11 +1743,10 @@ function getFilteredClients() {
         getVisibleColumnValue(c, "contact", ""),
         getVisibleColumnValue(c, "phone", ""),
         getVisibleColumnValue(c, "email", ""),
-        c.notes,
-        c.remark, formatRemarkLogSummary(c),
+        c.notes, c.remark, formatRemarkLogSummary(c),
         c.ad_door, c.lifts, c.generators, c.tiles, c.wooden_flooring,
         ...customVals,
-        c.bottom_rate,
+        c.bottom_rate, c.fees_accepted,
         c.project_name,
         getVisibleColumnValue(c, "project_location", ""),
         getVisibleColumnValue(c, "project_address", ""),
@@ -1873,17 +1764,15 @@ function getFilteredClients() {
       return fields.some(f => String(f ?? "").toLowerCase().includes(q));
     });
   }
-
   Object.keys(activeFilters).forEach(col => {
     const selected = activeFilters[col];
     if (!selected || selected.size === 0) return;
     list = list.filter(c => selected.has(getCellValueForFilter(c, col)));
   });
-
   return list;
 }
 
-/* ============ OPEN/CLOSE FILTER POPUPS ============ */
+/* ============ FILTER POPUPS ============ */
 function closeAllFilterPopups() {
   document.querySelectorAll(".filter-popup").forEach(p => p.remove());
   document.querySelectorAll(".filter-btn.active").forEach(b => b.classList.remove("active"));
@@ -1894,12 +1783,10 @@ function openFilterPopup(col, btn) {
   closeAllFilterPopups();
   openFilterCol = col;
   btn.classList.add("active");
-
   const baseRows = getBaseAccessibleClients();
   const values = new Set();
   baseRows.forEach(c => values.add(getCellValueForFilter(c, col)));
   const sorted = [...values].sort();
-
   const currentSel = activeFilters[col] || new Set(sorted);
 
   const popup = document.createElement("div");
@@ -1913,12 +1800,10 @@ function openFilterPopup(col, btn) {
       <button type="button" class="fp-apply">✓ Apply</button>
     </div>
   `;
-
   const listWrap = popup.querySelector(".fp-list");
   function renderChecklist(searchTerm = "") {
     listWrap.innerHTML = "";
-    sorted
-      .filter(v => v.toLowerCase().includes(searchTerm.toLowerCase()))
+    sorted.filter(v => v.toLowerCase().includes(searchTerm.toLowerCase()))
       .forEach(v => {
         const checked = currentSel.has(v) ? "checked" : "";
         listWrap.insertAdjacentHTML("beforeend",
@@ -1926,10 +1811,7 @@ function openFilterPopup(col, btn) {
       });
   }
   renderChecklist();
-
-  popup.querySelector(".fp-search").addEventListener("input", (e) => {
-    renderChecklist(e.target.value);
-  });
+  popup.querySelector(".fp-search").addEventListener("input", (e) => renderChecklist(e.target.value));
   popup.querySelector(".fp-all").addEventListener("click", () => {
     listWrap.querySelectorAll("input[type=checkbox]").forEach(cb => cb.checked = true);
   });
@@ -1939,15 +1821,11 @@ function openFilterPopup(col, btn) {
   popup.querySelector(".fp-apply").addEventListener("click", () => {
     const checked = new Set();
     listWrap.querySelectorAll("input[type=checkbox]:checked").forEach(cb => checked.add(cb.value));
-    if (checked.size === 0 || checked.size === sorted.length) {
-      delete activeFilters[col];
-    } else {
-      activeFilters[col] = checked;
-    }
+    if (checked.size === 0 || checked.size === sorted.length) delete activeFilters[col];
+    else activeFilters[col] = checked;
     closeAllFilterPopups();
     renderClients(currentClients);
   });
-
   document.body.appendChild(popup);
   const rect = btn.getBoundingClientRect();
   const popupWidth = Math.max(240, popup.offsetWidth || 240);
@@ -1965,22 +1843,15 @@ theadRow.addEventListener("click", (e) => {
   if (openFilterCol === col) { closeAllFilterPopups(); return; }
   openFilterPopup(col, btn);
 });
-
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".filter-popup") && !e.target.closest(".filter-btn")) {
-    closeAllFilterPopups();
-  }
+  if (!e.target.closest(".filter-popup") && !e.target.closest(".filter-btn")) closeAllFilterPopups();
 });
+window.addEventListener("scroll", () => { if (openFilterCol) closeAllFilterPopups(); }, true);
 
-window.addEventListener("scroll", () => {
-  if (openFilterCol) closeAllFilterPopups();
-}, true);
-
-/* ============ INLINE REMARK: EDIT / SAVE / CANCEL (USER & ADMIN) ============ */
+/* ============ INLINE REMARK ============ */
 function renderRemarkCell(c) {
   const isEditing = editingRemarkRowId === c.id;
   const currentRemark = c.remark || "";
-
   if (isEditing) {
     return `
       <div class="remark-inline-wrap">
@@ -1990,7 +1861,6 @@ function renderRemarkCell(c) {
       </div>
     `;
   }
-
   return `
     <div class="remark-inline-wrap">
       <span class="remark-val" title="${escapeHtml(currentRemark)}">${currentRemark ? escapeHtml(currentRemark) : `<span style="color:#999;">—</span>`}</span>
@@ -1998,72 +1868,33 @@ function renderRemarkCell(c) {
     </div>
   `;
 }
-
 function startInlineRemarkEdit(id) {
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-  editingRemarkRowId = id;
-  renderClients(currentClients);
-  const inp = document.getElementById(`remarkInput-${id}`);
-  if (inp) {
-    inp.focus();
-    inp.select();
-  }
+  const c = currentClients.find(x => x.id === id); if (!c) return;
+  editingRemarkRowId = id; renderClients(currentClients);
+  const inp = document.getElementById(`remarkInput-${id}`); if (inp) { inp.focus(); inp.select(); }
 }
-
-function cancelInlineRemarkEdit() {
-  editingRemarkRowId = null;
-  renderClients(currentClients);
-}
-
+function cancelInlineRemarkEdit() { editingRemarkRowId = null; renderClients(currentClients); }
 async function saveInlineRemarkEdit(id) {
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-
-  const inp = document.getElementById(`remarkInput-${id}`);
-  if (!inp) return;
+  const c = currentClients.find(x => x.id === id); if (!c) return;
+  const inp = document.getElementById(`remarkInput-${id}`); if (!inp) return;
   const nextRemark = inp.value.trim();
   const prevRemark = (c.remark || "").trim();
-
-  if (nextRemark === prevRemark) {
-    editingRemarkRowId = null;
-    renderClients(currentClients);
-    return;
-  }
-
+  if (nextRemark === prevRemark) { editingRemarkRowId = null; renderClients(currentClients); return; }
   const nextLog = parseRemarkLog(c.remark_log).slice();
-  nextLog.push({
-    text: nextRemark || "(remark cleared)",
-    by: currentUser?.email || "user",
-    at: new Date().toISOString()
-  });
-
-  const { error } = await supabaseClient
-    .from("clients")
-    .update({
-      remark: nextRemark,
-      remark_log: nextLog,
-      updated_at: new Date().toISOString()
-    })
+  nextLog.push({ text: nextRemark || "(remark cleared)", by: currentUser?.email || "user", at: new Date().toISOString() });
+  const { error } = await supabaseClient.from("clients")
+    .update({ remark: nextRemark, remark_log: nextLog, updated_at: new Date().toISOString() })
     .eq("id", id);
-
-  if (error) {
-    toast("Failed to save remark: " + error.message, "error");
-    return;
-  }
-
-  editingRemarkRowId = null;
-  toast("Remark updated ✓", "success");
-  await refreshAll();
+  if (error) { toast("Failed to save remark: " + error.message, "error"); return; }
+  editingRemarkRowId = null; toast("Remark updated ✓", "success"); await refreshAll();
 }
 
-/* ============ INLINE BOTTOM RATE: EDIT / SAVE / REQUEST EDIT / ADMIN REASSIGN ============ */
+/* ============ INLINE BOTTOM RATE ============ */
 function renderBottomRateCell(c, admin) {
   const isEditing = editingRateRowId === c.id;
   const canEdit = canUserEditBottomRate(c);
   const editRequested = isRateEditRequested(c);
   const formattedVal = formatBottomRateDisplay(c.bottom_rate);
-
   if (isEditing && canEdit) {
     return `
       <div class="rate-inline-wrap">
@@ -2073,20 +1904,11 @@ function renderBottomRateCell(c, admin) {
       </div>
     `;
   }
-
   let controls = "";
-  if (canEdit) {
-    controls += `<button type="button" class="rate-mini-btn rate-edit-btn" data-id="${c.id}" title="Edit bottom rate (1 time allowed)">✏ Edit Rate</button>`;
-  } else if (editRequested) {
-    controls += `<span class="rate-req-pending" title="Waiting for admin to reassign edit">⏳ Edit Requested</span>`;
-  } else {
-    controls += `<button type="button" class="rate-mini-btn rate-req-btn" data-id="${c.id}" title="Request admin to reassign 1 edit">📩 Request Edit</button>`;
-  }
-
-  if (admin && !canEdit) {
-    controls += `<button type="button" class="rate-mini-btn rate-reassign-btn" data-id="${c.id}" title="Grant user 1 more edit">🔄 Reassign Edit</button>`;
-  }
-
+  if (canEdit) controls += `<button type="button" class="rate-mini-btn rate-edit-btn" data-id="${c.id}" title="Edit bottom rate (1 time allowed)">✏ Edit Rate</button>`;
+  else if (editRequested) controls += `<span class="rate-req-pending" title="Waiting for admin to reassign edit">⏳ Edit Requested</span>`;
+  else controls += `<button type="button" class="rate-mini-btn rate-req-btn" data-id="${c.id}" title="Request admin to reassign 1 edit">📩 Request Edit</button>`;
+  if (admin && !canEdit) controls += `<button type="button" class="rate-mini-btn rate-reassign-btn" data-id="${c.id}" title="Grant user 1 more edit">🔄 Reassign Edit</button>`;
   return `
     <div class="rate-inline-wrap">
       <span class="rate-val" title="Edits used: ${getRateEditsUsed(c)} / ${getRateEditAllowance(c)}">${escapeHtml(formattedVal)}</span>
@@ -2094,788 +1916,442 @@ function renderBottomRateCell(c, admin) {
     </div>
   `;
 }
-
 function startInlineRateEdit(id) {
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-  if (!canUserEditBottomRate(c)) {
-    toast("Edit limit reached for this row. Use 'Request Edit' for admin reassign.", "error");
-    return;
-  }
-  editingRateRowId = id;
-  renderClients(currentClients);
-  const inp = document.getElementById(`rateInput-${id}`);
-  if (inp) {
-    inp.focus();
-    inp.select();
-  }
+  const c = currentClients.find(x => x.id === id); if (!c) return;
+  if (!canUserEditBottomRate(c)) { toast("Edit limit reached for this row. Use 'Request Edit' for admin reassign.", "error"); return; }
+  editingRateRowId = id; renderClients(currentClients);
+  const inp = document.getElementById(`rateInput-${id}`); if (inp) { inp.focus(); inp.select(); }
 }
-
-function cancelInlineRateEdit() {
-  editingRateRowId = null;
-  renderClients(currentClients);
-}
-
+function cancelInlineRateEdit() { editingRateRowId = null; renderClients(currentClients); }
 async function saveInlineRateEdit(id) {
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-  if (!canUserEditBottomRate(c)) {
-    toast("Edit limit reached for this row.", "error");
-    editingRateRowId = null;
-    renderClients(currentClients);
-    return;
-  }
-
-  const inp = document.getElementById(`rateInput-${id}`);
-  if (!inp) return;
+  const c = currentClients.find(x => x.id === id); if (!c) return;
+  if (!canUserEditBottomRate(c)) { toast("Edit limit reached for this row.", "error"); editingRateRowId = null; renderClients(currentClients); return; }
+  const inp = document.getElementById(`rateInput-${id}`); if (!inp) return;
   const rawVal = inp.value.trim();
   if (rawVal === "" || Number.isNaN(Number(rawVal)) || Number(rawVal) < 0) {
-    toast("Please enter a valid non-negative bottom rate", "error");
-    inp.focus();
-    return;
+    toast("Please enter a valid non-negative bottom rate", "error"); inp.focus(); return;
   }
-
   const numericRate = Number(rawVal);
   const nextUsed = getRateEditsUsed(c) + 1;
   const nextLog = parseRemarkLog(c.remark_log).slice();
-  nextLog.push({
-    text: `Bottom Rate updated to ${numericRate} (edit ${nextUsed}/${getRateEditAllowance(c)})`,
-    by: currentUser?.email || "user",
-    at: new Date().toISOString()
-  });
-
-  const { error } = await supabaseClient
-    .from("clients")
-    .update({
-      bottom_rate: numericRate,
-      bottom_rate_edits_used: nextUsed,
-      bottom_rate_edit_requested: false,
-      remark_log: nextLog,
-      updated_at: new Date().toISOString()
-    })
+  nextLog.push({ text: `Bottom Rate updated to ${numericRate} (edit ${nextUsed}/${getRateEditAllowance(c)})`, by: currentUser?.email || "user", at: new Date().toISOString() });
+  const { error } = await supabaseClient.from("clients")
+    .update({ bottom_rate: numericRate, bottom_rate_edits_used: nextUsed, bottom_rate_edit_requested: false, remark_log: nextLog, updated_at: new Date().toISOString() })
     .eq("id", id);
-
-  if (error) {
-    toast("Failed to save bottom rate: " + error.message, "error");
-    return;
-  }
-
-  editingRateRowId = null;
-  toast("Bottom rate saved ✓", "success");
-  await refreshAll();
+  if (error) { toast("Failed to save bottom rate: " + error.message, "error"); return; }
+  editingRateRowId = null; toast("Bottom rate saved ✓", "success"); await refreshAll();
 }
-
 async function requestBottomRateEdit(id) {
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-  if (canUserEditBottomRate(c)) {
-    startInlineRateEdit(id);
-    return;
-  }
-  if (isRateEditRequested(c)) {
-    toast("Edit request is already pending with admin.", "info");
-    return;
-  }
-
+  const c = currentClients.find(x => x.id === id); if (!c) return;
+  if (canUserEditBottomRate(c)) { startInlineRateEdit(id); return; }
+  if (isRateEditRequested(c)) { toast("Edit request is already pending with admin.", "info"); return; }
   const nextLog = parseRemarkLog(c.remark_log).slice();
-  nextLog.push({
-    text: `Requested permission to re-edit Bottom Rate (current: ${formatBottomRateDisplay(c.bottom_rate)})`,
-    by: currentUser?.email || "user",
-    at: new Date().toISOString()
-  });
-
-  const { error } = await supabaseClient
-    .from("clients")
-    .update({
-      bottom_rate_edit_requested: true,
-      remark_log: nextLog,
-      updated_at: new Date().toISOString()
-    })
+  nextLog.push({ text: `Requested permission to re-edit Bottom Rate (current: ${formatBottomRateDisplay(c.bottom_rate)})`, by: currentUser?.email || "user", at: new Date().toISOString() });
+  const { error } = await supabaseClient.from("clients")
+    .update({ bottom_rate_edit_requested: true, remark_log: nextLog, updated_at: new Date().toISOString() })
     .eq("id", id);
-
-  if (error) {
-    toast("Failed to send edit request: " + error.message, "error");
-    return;
-  }
-
-  toast("Edit request sent to admin ✓", "success");
-  await refreshAll();
+  if (error) { toast("Failed to send edit request: " + error.message, "error"); return; }
+  toast("Edit request sent to admin ✓", "success"); await refreshAll();
 }
-
 async function reassignBottomRateEdit(id) {
-  if (!isAdminUser()) {
-    toast("Only admin can reassign bottom rate edit", "error");
-    return;
-  }
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-
+  if (!isAdminUser()) { toast("Only admin can reassign bottom rate edit", "error"); return; }
+  const c = currentClients.find(x => x.id === id); if (!c) return;
   const newAllowance = getRateEditsUsed(c) + 1;
   const nextLog = parseRemarkLog(c.remark_log).slice();
-  nextLog.push({
-    text: `Admin reassigned 1 additional Bottom Rate edit (allowance set to ${newAllowance})`,
-    by: currentUser?.email || "admin",
-    at: new Date().toISOString()
-  });
-
-  const { error } = await supabaseClient
-    .from("clients")
-    .update({
-      bottom_rate_edit_allowance: newAllowance,
-      bottom_rate_edit_requested: false,
-      remark_log: nextLog,
-      updated_at: new Date().toISOString()
-    })
+  nextLog.push({ text: `Admin reassigned 1 additional Bottom Rate edit (allowance set to ${newAllowance})`, by: currentUser?.email || "admin", at: new Date().toISOString() });
+  const { error } = await supabaseClient.from("clients")
+    .update({ bottom_rate_edit_allowance: newAllowance, bottom_rate_edit_requested: false, remark_log: nextLog, updated_at: new Date().toISOString() })
     .eq("id", id);
+  if (error) { toast("Failed to reassign edit: " + error.message, "error"); return; }
+  toast("1 edit reassigned for Bottom Rate ✓", "success"); await refreshAll();
+}
 
-  if (error) {
-    toast("Failed to reassign edit: " + error.message, "error");
-    return;
+/* ============ INLINE FEES ACCEPTED ============ */
+function renderFeesCell(c, admin) {
+  const isEditing = editingFeesRowId === c.id;
+  const canEdit = canUserEditFees(c);
+  const editRequested = isFeesEditRequested(c);
+  const formattedVal = formatFeesDisplay(c.fees_accepted);
+  if (isEditing && canEdit) {
+    return `
+      <div class="fees-inline-wrap">
+        <input type="number" step="0.01" min="0" class="fees-input" id="feesInput-${c.id}" value="${escapeHtml(c.fees_accepted ?? "")}" placeholder="Fees" />
+        <button type="button" class="fees-mini-btn fees-save-btn" data-id="${c.id}">✔ Save</button>
+        <button type="button" class="fees-mini-btn fees-cancel-btn" data-id="${c.id}">✕</button>
+      </div>
+    `;
   }
-
-  toast("1 edit reassigned for Bottom Rate ✓", "success");
-  await refreshAll();
+  let controls = "";
+  if (canEdit) controls += `<button type="button" class="fees-mini-btn fees-edit-btn" data-id="${c.id}" title="Edit fees (1 time allowed)">✏ Edit Fees</button>`;
+  else if (editRequested) controls += `<span class="fees-req-pending" title="Waiting for admin to reassign edit">⏳ Edit Requested</span>`;
+  else controls += `<button type="button" class="fees-mini-btn fees-req-btn" data-id="${c.id}" title="Request admin to reassign 1 edit">📩 Request Edit</button>`;
+  if (admin && !canEdit) controls += `<button type="button" class="fees-mini-btn fees-reassign-btn" data-id="${c.id}" title="Grant user 1 more edit">🔄 Reassign Edit</button>`;
+  return `
+    <div class="fees-inline-wrap">
+      <span class="fees-val" title="Edits used: ${getFeesEditsUsed(c)} / ${getFeesEditAllowance(c)}">${escapeHtml(formattedVal)}</span>
+      ${controls}
+    </div>
+  `;
+}
+function startInlineFeesEdit(id) {
+  const c = currentClients.find(x => x.id === id); if (!c) return;
+  if (!canUserEditFees(c)) { toast("Edit limit reached for this row. Use 'Request Edit' for admin reassign.", "error"); return; }
+  editingFeesRowId = id; renderClients(currentClients);
+  const inp = document.getElementById(`feesInput-${id}`); if (inp) { inp.focus(); inp.select(); }
+}
+function cancelInlineFeesEdit() { editingFeesRowId = null; renderClients(currentClients); }
+async function saveInlineFeesEdit(id) {
+  const c = currentClients.find(x => x.id === id); if (!c) return;
+  if (!canUserEditFees(c)) { toast("Edit limit reached for this row.", "error"); editingFeesRowId = null; renderClients(currentClients); return; }
+  const inp = document.getElementById(`feesInput-${id}`); if (!inp) return;
+  const rawVal = inp.value.trim();
+  if (rawVal === "" || Number.isNaN(Number(rawVal)) || Number(rawVal) < 0) {
+    toast("Please enter a valid non-negative fees value", "error"); inp.focus(); return;
+  }
+  const numericVal = Number(rawVal);
+  const nextUsed = getFeesEditsUsed(c) + 1;
+  const nextLog = parseRemarkLog(c.remark_log).slice();
+  nextLog.push({ text: `Fees Accepted updated to ${numericVal} (edit ${nextUsed}/${getFeesEditAllowance(c)})`, by: currentUser?.email || "user", at: new Date().toISOString() });
+  const { error } = await supabaseClient.from("clients")
+    .update({ fees_accepted: numericVal, fees_accepted_edits_used: nextUsed, fees_accepted_edit_requested: false, remark_log: nextLog, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) { toast("Failed to save fees: " + error.message, "error"); return; }
+  editingFeesRowId = null; toast("Fees Accepted saved ✓", "success"); await refreshAll();
+}
+async function requestFeesEdit(id) {
+  const c = currentClients.find(x => x.id === id); if (!c) return;
+  if (canUserEditFees(c)) { startInlineFeesEdit(id); return; }
+  if (isFeesEditRequested(c)) { toast("Edit request is already pending with admin.", "info"); return; }
+  const nextLog = parseRemarkLog(c.remark_log).slice();
+  nextLog.push({ text: `Requested permission to re-edit Fees Accepted (current: ${formatFeesDisplay(c.fees_accepted)})`, by: currentUser?.email || "user", at: new Date().toISOString() });
+  const { error } = await supabaseClient.from("clients")
+    .update({ fees_accepted_edit_requested: true, remark_log: nextLog, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) { toast("Failed to send edit request: " + error.message, "error"); return; }
+  toast("Edit request sent to admin ✓", "success"); await refreshAll();
+}
+async function reassignFeesEdit(id) {
+  if (!isAdminUser()) { toast("Only admin can reassign fees edit", "error"); return; }
+  const c = currentClients.find(x => x.id === id); if (!c) return;
+  const newAllowance = getFeesEditsUsed(c) + 1;
+  const nextLog = parseRemarkLog(c.remark_log).slice();
+  nextLog.push({ text: `Admin reassigned 1 additional Fees Accepted edit (allowance set to ${newAllowance})`, by: currentUser?.email || "admin", at: new Date().toISOString() });
+  const { error } = await supabaseClient.from("clients")
+    .update({ fees_accepted_edit_allowance: newAllowance, fees_accepted_edit_requested: false, remark_log: nextLog, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) { toast("Failed to reassign edit: " + error.message, "error"); return; }
+  toast("1 edit reassigned for Fees Accepted ✓", "success"); await refreshAll();
 }
 
 /* ============ CLIENTS TABLE RENDER ============ */
 function renderRemarkLogHtml(c) {
   const logs = parseRemarkLog(c.remark_log);
-  if (logs.length === 0) {
-    return `<span style="color:#999;">—</span>`;
-  }
+  if (logs.length === 0) return `<span style="color:#999;">—</span>`;
   const itemsHtml = logs
-    .slice()
-    .reverse()
-    .map(item => `<div><b>${escapeHtml(fmtDateTime(item.at))}:</b> ${escapeHtml(item.text || "")}</div>`)
+    .slice().reverse()
+    .map(item => `<div><b>${escapeHtml(fmtDateTime(item.at))}:</b> ${escapeHtml(item.text || "")}${item.by ? ` <i style="color:#8a7565;">(${escapeHtml(item.by)})</i>` : ""}</div>`)
     .join("");
   return `<div class="remark-log-scroll">${itemsHtml}</div>`;
 }
 
-function renderStatusBadge(c) {
-  const statusKey = getRowStatusKey(c);
-  if (statusKey === "approved") return `<span class="approved-label">✓ Approved</span>`;
-  if (statusKey === "not_approved") return `<span class="not-approved-label">✕ Not Approved</span>`;
-  if (statusKey === "no_response") return `<span class="no-response-label" title="Auto-hidden after ${AUTO_HIDE_DAYS} days from entry date">⏱ No Response</span>`;
-  return `<span style="color:#999;font-size:12px">Pending</span>`;
-}
-
-function renderClients(allClients) {
-  const clients = getFilteredClients();
-  syncExportExcelState(clients);
+function renderClients(rows) {
+  const filtered = getFilteredClients();
   const tbody = document.querySelector("#clientsTable tbody");
   tbody.innerHTML = "";
-
-  const accessibleTotal = allClients.filter(c => (isAdminUser() || !isHiddenForCurrentUser(c)) && (!showNoResponse ? !isRowAutoHidden(c) : true)).length;
-  resultCountEl.textContent = `${clients.length} / ${accessibleTotal} rows`;
-
-  if (clients.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="${ALL_CLIENT_COLUMNS.length}" class="empty-row">No clients match the current filters</td></tr>`;
-    applyColumnVisibilityToTable();
-    return;
-  }
-
   const admin = isAdminUser();
 
-  clients.forEach(c => {
-    const overdue = c.followup_date && new Date(c.followup_date) < daysAgo(2);
-    const stage = c.done_stage || "";
-    const todo = c.todo_stage || todoForStage(stage) || "";
+  if (filtered.length === 0) {
+    const colCount = ALL_CLIENT_COLUMNS.length;
+    tbody.innerHTML = `<tr><td colspan="${colCount}" class="empty-row">No clients match the current filters</td></tr>`;
+    resultCountEl.textContent = "0 results";
+    syncExportExcelState(filtered);
+    applyColumnVisibilityToTable();
+    if (selectAllRowsCb) selectAllRowsCb.checked = false;
+    updateBulkAssignButton();
+    return;
+  }
+
+  filtered.forEach(c => {
     const statusKey = getRowStatusKey(c);
-    const approved = statusKey === "approved";
-    const notApproved = statusKey === "not_approved";
-    const noResponse = statusKey === "no_response";
-    const ownersStr = formatOwnersDisplay(c);
+    const tr = document.createElement("tr");
+    if (statusKey === "approved") tr.classList.add("approved-row");
+    else if (statusKey === "not_approved") tr.classList.add("not-approved-row");
+    else if (statusKey === "no_response") tr.classList.add("no-response-row");
+    if (selectedClientIds.has(c.id)) tr.classList.add("selected-row");
 
-    const contactVal = getVisibleColumnValue(c, "contact", "");
-    const phoneVal = getVisibleColumnValue(c, "phone", "");
-    const emailVal = getVisibleColumnValue(c, "email", "");
-    const clientLocVal = getVisibleColumnValue(c, "client_location", "");
-    const clientAddrVal = getVisibleColumnValue(c, "client_address", "");
-    const projectIdVal = getVisibleColumnValue(c, "project_id", "");
-    const projectNameVal = c.project_name || "";
-    const projectLocVal = getVisibleColumnValue(c, "project_location", "");
-    const projectAddrVal = getVisibleColumnValue(c, "project_address", "");
-    const builderVal = getVisibleColumnValue(c, "builder_name", "");
-    const architectVal = getVisibleColumnValue(c, "architect", "");
-    const otherContactVal = getVisibleColumnValue(c, "other_contact", "");
+    let rowSelectTd = "";
+    if (admin) {
+      rowSelectTd = `<td data-col="row_select" class="row-select-cell">
+        <input type="checkbox" class="row-select-cb" data-id="${c.id}" ${selectedClientIds.has(c.id) ? "checked" : ""} />
+      </td>`;
+    } else {
+      rowSelectTd = `<td data-col="row_select" class="row-select-cell" style="display:none;"></td>`;
+    }
 
-    const adDoorVal = c.ad_door || "";
-    const liftsVal = c.lifts || "";
-    const generatorsVal = c.generators || "";
-    const tilesVal = c.tiles || "";
-    const woodenFlooringVal = c.wooden_flooring || "";
-
-    const customCellsHtml = customColumnsMeta.map(col => {
-      const cVal = c[col.col_key] ?? "";
-      return `<td data-col="${escapeHtml(col.key || col.col_key)}" title="${escapeHtml(cVal)}">${escapeHtml(cVal)}</td>`;
+    const customTds = customColumnsMeta.map(col => {
+      const val = c[col.col_key];
+      return `<td data-col="${escapeHtml(col.col_key)}">${formatPlainTextCell(val ?? "")}</td>`;
     }).join("");
 
-    const hasEmail = Boolean((emailVal && emailVal !== "—") ? String(emailVal).trim() : "");
-    const hasPhone = Boolean(
-      ((phoneVal && phoneVal !== "—") ? String(phoneVal).trim() : "") ||
-      ((otherContactVal && otherContactVal !== "—") ? String(otherContactVal).trim() : "")
-    );
+    const actionsHtml = admin ? `
+      <button type="button" class="edit-btn" data-action="edit" data-id="${c.id}">✏ Edit</button>
+      <button type="button" class="delete-btn" data-action="delete" data-id="${c.id}">🗑</button>
+      <button type="button" class="wa-btn" data-action="wa" data-id="${c.id}">💬 WA</button>
+      <button type="button" class="email-btn" data-action="email" data-id="${c.id}">✉ Email</button>
+      <button type="button" class="reassign-btn" data-action="reassign" data-id="${c.id}">↪ Reassign</button>
+    ` : `
+      <button type="button" class="wa-btn" data-action="wa" data-id="${c.id}">💬 WA</button>
+      <button type="button" class="email-btn" data-action="email" data-id="${c.id}">✉ Email</button>
+    `;
 
-    const rowClass = approved
-      ? "approved-row"
-      : (notApproved ? "not-approved-row" : (noResponse ? "no-response-row" : ""));
+    const statusHtml = statusKey === "approved"
+      ? `<span class="approved-label">Approved</span>`
+      : statusKey === "not_approved"
+        ? `<span class="not-approved-label">Not Approved</span>`
+        : statusKey === "no_response"
+          ? `<span class="no-response-label">No Response</span>`
+          : `<span style="color:#ff9800;font-weight:700;">Pending</span>`;
 
-    tbody.insertAdjacentHTML("beforeend", `
-      <tr class="${rowClass}">
-        <td data-col="created_at">${fmtDate(c.created_at)}</td>
-        <td data-col="done_stage">${escapeHtml(stage)}</td>
-        <td data-col="todo_stage">${escapeHtml(todo)}</td>
-        <td data-col="followup_date" class="${overdue ? "overdue" : ""}">${fmtDate(c.followup_date)}</td>
-        <td data-col="company" title="${escapeHtml(c.company || "")}">${escapeHtml(c.company || "")}</td>
-        <td data-col="contact" title="${escapeHtml(contactVal)}">${formatPlainTextCell(contactVal)}</td>
-        <td data-col="phone">${formatPlainTextCell(phoneVal)}</td>
-        <td data-col="email" title="${escapeHtml(emailVal)}">${formatPlainTextCell(emailVal)}</td>
-        <td data-col="client_name" title="${escapeHtml(c.client_name || "")}">${escapeHtml(c.client_name || "")}</td>
-        <td data-col="client_location" title="${escapeHtml(clientLocVal)}">${formatMapLocationCell(clientLocVal)}</td>
-        <td data-col="client_address" title="${escapeHtml(clientAddrVal)}">${formatPlainTextCell(clientAddrVal)}</td>
-        <td data-col="project_id">${formatPlainTextCell(projectIdVal)}</td>
-        <td data-col="project_name" title="${escapeHtml(projectNameVal)}">${escapeHtml(projectNameVal)}</td>
-        <td data-col="project_location" title="${escapeHtml(projectLocVal)}">${formatMapLocationCell(projectLocVal)}</td>
-        <td data-col="project_address" title="${escapeHtml(projectAddrVal)}">${formatPlainTextCell(projectAddrVal)}</td>
-        <td data-col="builder_name" title="${escapeHtml(builderVal)}">${formatPlainTextCell(builderVal)}</td>
-        <td data-col="architect" title="${escapeHtml(architectVal)}">${formatPlainTextCell(architectVal)}</td>
-        <td data-col="other_contact" title="${escapeHtml(otherContactVal)}">${formatPlainTextCell(otherContactVal)}</td>
-        <td data-col="ad_door" title="${escapeHtml(adDoorVal)}">${escapeHtml(adDoorVal)}</td>
-        <td data-col="lifts" title="${escapeHtml(liftsVal)}">${escapeHtml(liftsVal)}</td>
-        <td data-col="generators" title="${escapeHtml(generatorsVal)}">${escapeHtml(generatorsVal)}</td>
-        <td data-col="tiles" title="${escapeHtml(tilesVal)}">${escapeHtml(tilesVal)}</td>
-        <td data-col="wooden_flooring" title="${escapeHtml(woodenFlooringVal)}">${escapeHtml(woodenFlooringVal)}</td>
-        ${customCellsHtml}
-        <td data-col="bottom_rate" class="rate-cell">${renderBottomRateCell(c, admin)}</td>
-        <td data-col="remark" class="remark-cell">${renderRemarkCell(c)}</td>
-        <td data-col="remark_log" class="remark-log-cell">${renderRemarkLogHtml(c)}</td>
-        <td data-col="assigned_to" style="font-size:11.5px;color:#6b5d52" title="${escapeHtml(ownersStr)}">${escapeHtml(ownersStr)}</td>
-        <td data-col="approved">${renderStatusBadge(c)}</td>
-        <td data-col="actions" class="action-cell">
-          ${!approved ? `<button class="approve-btn" data-id="${c.id}">✅ Approve</button>` : ``}
-          ${!approved && !notApproved ? `<button class="not-approve-btn" data-id="${c.id}">🚫 Not Approved</button>` : ``}
-          ${admin ? `<button class="reassign-btn" data-id="${c.id}">↪ Owners</button>` : ``}
-          ${admin ? `<button class="copy-btn" data-id="${c.id}">📋 Copy</button>` : ""}
-          ${admin ? `<button class="edit-btn" data-id="${c.id}">✏ Edit</button>` : ""}
-          ${admin ? `<button class="delete-btn" data-id="${c.id}">🗑 Delete</button>` : ""}
-          ${hasEmail ? `<button class="email-btn" data-id="${c.id}">✉ Email</button>` : ""}
-          ${hasPhone ? `<button class="wa-btn" data-id="${c.id}">💬 WA</button>` : ""}
-        </td>
-      </tr>
-    `);
+    tr.innerHTML = `
+      ${rowSelectTd}
+      <td data-col="created_at">${escapeHtml(fmtDate(c.created_at))}</td>
+      <td data-col="done_stage">${escapeHtml(c.done_stage || "")}</td>
+      <td data-col="todo_stage">${escapeHtml(c.todo_stage || todoForStage(c.done_stage) || "")}</td>
+      <td data-col="followup_date">${escapeHtml(fmtDate(c.followup_date))}</td>
+      <td data-col="company">${escapeHtml(c.company || "")}</td>
+      <td data-col="contact">${canViewRestrictedColumn(c, "contact") ? escapeHtml(c.contact || "") : `<span class="masked-val">—</span>`}</td>
+      <td data-col="phone">${canViewRestrictedColumn(c, "phone") ? escapeHtml(c.phone || "") : `<span class="masked-val">—</span>`}</td>
+      <td data-col="email">${canViewRestrictedColumn(c, "email") ? escapeHtml(c.email || "") : `<span class="masked-val">—</span>`}</td>
+      <td data-col="client_name">${escapeHtml(c.client_name || "")}</td>
+      <td data-col="client_location">${canViewRestrictedColumn(c, "client_location") ? formatMapLocationCell(c.client_location) : `<span class="masked-val">—</span>`}</td>
+      <td data-col="client_address">${canViewRestrictedColumn(c, "client_address") ? escapeHtml(c.client_address || "") : `<span class="masked-val">—</span>`}</td>
+      <td data-col="project_id">${canViewRestrictedColumn(c, "project_id") ? escapeHtml(c.project_id || "") : `<span class="masked-val">—</span>`}</td>
+      <td data-col="project_name">${escapeHtml(c.project_name || "")}</td>
+      <td data-col="project_location">${canViewRestrictedColumn(c, "project_location") ? formatMapLocationCell(c.project_location) : `<span class="masked-val">—</span>`}</td>
+      <td data-col="project_address">${canViewRestrictedColumn(c, "project_address") ? escapeHtml(c.project_address || "") : `<span class="masked-val">—</span>`}</td>
+      <td data-col="builder_name">${canViewRestrictedColumn(c, "builder_name") ? escapeHtml(c.builder_name || "") : `<span class="masked-val">—</span>`}</td>
+      <td data-col="architect">${canViewRestrictedColumn(c, "architect") ? escapeHtml(c.architect || "") : `<span class="masked-val">—</span>`}</td>
+      <td data-col="other_contact">${canViewRestrictedColumn(c, "other_contact") ? escapeHtml(c.other_contact || "") : `<span class="masked-val">—</span>`}</td>
+      <td data-col="ad_door">${escapeHtml(c.ad_door || "")}</td>
+      <td data-col="lifts">${escapeHtml(c.lifts || "")}</td>
+      <td data-col="generators">${escapeHtml(c.generators || "")}</td>
+      <td data-col="tiles">${escapeHtml(c.tiles || "")}</td>
+      <td data-col="wooden_flooring">${escapeHtml(c.wooden_flooring || "")}</td>
+      <td data-col="bottom_rate" class="rate-cell">${renderBottomRateCell(c, admin)}</td>
+      <td data-col="fees_accepted" class="fees-cell">${renderFeesCell(c, admin)}</td>
+      <td data-col="remark" class="remark-cell">${renderRemarkCell(c)}</td>
+      <td data-col="remark_log" class="remark-log-cell">${renderRemarkLogHtml(c)}</td>
+      <td data-col="assigned_to">${escapeHtml(formatOwnersDisplay(c))}</td>
+      <td data-col="approved">${statusHtml}</td>
+      <td data-col="actions" class="action-cell">${actionsHtml}</td>
+      ${customTds}
+    `;
+    tbody.appendChild(tr);
   });
 
+  resultCountEl.textContent = `${filtered.length} results`;
+  syncExportExcelState(filtered);
   applyColumnVisibilityToTable();
-
-  tbody.querySelectorAll(".remark-edit-btn").forEach(b => b.addEventListener("click", () => startInlineRemarkEdit(b.dataset.id)));
-  tbody.querySelectorAll(".remark-save-btn").forEach(b => b.addEventListener("click", () => saveInlineRemarkEdit(b.dataset.id)));
-  tbody.querySelectorAll(".remark-cancel-btn").forEach(b => b.addEventListener("click", cancelInlineRemarkEdit));
-  tbody.querySelectorAll(".remark-input").forEach(inp => {
-    inp.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); saveInlineRemarkEdit(inp.id.replace("remarkInput-", "")); }
-      if (e.key === "Escape") { cancelInlineRemarkEdit(); }
-    });
-  });
-
-  tbody.querySelectorAll(".rate-edit-btn").forEach(b => b.addEventListener("click", () => startInlineRateEdit(b.dataset.id)));
-  tbody.querySelectorAll(".rate-save-btn").forEach(b => b.addEventListener("click", () => saveInlineRateEdit(b.dataset.id)));
-  tbody.querySelectorAll(".rate-cancel-btn").forEach(b => b.addEventListener("click", cancelInlineRateEdit));
-  tbody.querySelectorAll(".rate-req-btn").forEach(b => b.addEventListener("click", () => requestBottomRateEdit(b.dataset.id)));
-  tbody.querySelectorAll(".rate-reassign-btn").forEach(b => b.addEventListener("click", () => reassignBottomRateEdit(b.dataset.id)));
-  tbody.querySelectorAll(".rate-input").forEach(inp => {
-    inp.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); saveInlineRateEdit(inp.id.replace("rateInput-", "")); }
-      if (e.key === "Escape") { cancelInlineRateEdit(); }
-    });
-  });
-
-  tbody.querySelectorAll(".approve-btn").forEach(b => b.addEventListener("click", () => approveClient(b.dataset.id)));
-  tbody.querySelectorAll(".not-approve-btn").forEach(b => b.addEventListener("click", () => notApproveClient(b.dataset.id)));
-  tbody.querySelectorAll(".reassign-btn").forEach(b => b.addEventListener("click", () => openReassignModal(b.dataset.id)));
-  tbody.querySelectorAll(".copy-btn").forEach(b => b.addEventListener("click", () => copyClientToUser(b.dataset.id)));
-  tbody.querySelectorAll(".edit-btn").forEach(b => b.addEventListener("click", () => loadForEdit(b.dataset.id)));
-  tbody.querySelectorAll(".delete-btn").forEach(b => b.addEventListener("click", () => deleteClient(b.dataset.id)));
-  tbody.querySelectorAll(".email-btn").forEach(b => b.addEventListener("click", () => openEmail(b.dataset.id)));
-  tbody.querySelectorAll(".wa-btn").forEach(b => b.addEventListener("click", () => openWhatsApp(b.dataset.id)));
+  if (selectAllRowsCb) {
+    const visibleIds = filtered.map(c => c.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every(id => selectedClientIds.has(id));
+    selectAllRowsCb.checked = allSelected;
+  }
+  updateBulkAssignButton();
 }
 
-/* ============ GLOBAL SEARCH & TOGGLES ============ */
-let searchDebounce;
-searchInput.addEventListener("input", (e) => {
-  clearTimeout(searchDebounce);
-  searchDebounce = setTimeout(() => {
-    globalSearchTerm = e.target.value;
+/* ============ ROW SELECTION / BULK ASSIGN ============ */
+function updateBulkAssignButton() {
+  if (!bulkAssignBtn) return;
+  if (!isAdminUser()) { bulkAssignBtn.classList.remove("show"); return; }
+  if (selectedClientIds.size > 0) {
+    bulkAssignBtn.classList.add("show");
+    bulkAssignBtn.textContent = `↪ Bulk Assign Selected (${selectedClientIds.size})`;
+  } else {
+    bulkAssignBtn.classList.remove("show");
+    bulkAssignBtn.textContent = "↪ Bulk Assign Selected";
+  }
+}
+
+document.querySelector("#clientsTable tbody").addEventListener("change", (e) => {
+  const cb = e.target.closest(".row-select-cb");
+  if (!cb) return;
+  if (!isAdminUser()) { cb.checked = false; return; }
+  const id = cb.dataset.id;
+  if (cb.checked) selectedClientIds.add(id); else selectedClientIds.delete(id);
+  const tr = cb.closest("tr");
+  if (tr) tr.classList.toggle("selected-row", cb.checked);
+  updateBulkAssignButton();
+});
+
+if (selectAllRowsCb) {
+  selectAllRowsCb.addEventListener("change", () => {
+    if (!isAdminUser()) { selectAllRowsCb.checked = false; return; }
+    const filtered = getFilteredClients();
+    if (selectAllRowsCb.checked) filtered.forEach(c => selectedClientIds.add(c.id));
+    else selectedClientIds.clear();
     renderClients(currentClients);
-  }, 200);
-});
-
-showNoResponseToggle.addEventListener("change", (e) => {
-  showNoResponse = e.target.checked;
-  renderClients(currentClients);
-});
-
-document.getElementById("clearFiltersBtn").addEventListener("click", () => {
-  activeFilters = {};
-  globalSearchTerm = "";
-  searchInput.value = "";
-  showNoResponse = false;
-  showNoResponseToggle.checked = false;
-  editingRateRowId = null;
-  editingRemarkRowId = null;
-  closeAllFilterPopups();
-  renderClients(currentClients);
-  toast("Filters cleared", "info");
-});
-
-/* ============ APPROVE ============ */
-async function approveClient(id) {
-  if (!confirm("Approve this client? This cannot be undone.")) return;
-  const { error } = await supabaseClient.from("clients").update({
-    approved: true,
-    approved_at: new Date().toISOString(),
-    approved_by: currentUser?.email || "unknown"
-  }).eq("id", id);
-  if (error) { toast("Approve failed: " + error.message, "error"); return; }
-  toast("Client approved ✓", "success");
-  await refreshAll();
+  });
 }
 
-/* ============ NOT APPROVED (hide for current user) ============ */
-async function notApproveClient(id) {
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-  const email = (currentUser?.email || "").trim().toLowerCase();
-  if (!email) { toast("No user session", "error"); return; }
+if (bulkAssignBtn) {
+  bulkAssignBtn.addEventListener("click", () => {
+    if (!isAdminUser()) { toast("Only admin can bulk assign", "error"); return; }
+    if (selectedClientIds.size === 0) { toast("Select at least one lead first", "info"); return; }
+    reassignMode = "bulk";
+    reassignClientId = null;
+    reassignError.textContent = "";
+    reassignAccessUntilInput.value = "";
+    reassignSubtitle.textContent = `Assign ${selectedClientIds.size} selected client(s) to one or more owners. Optionally set/renew login access date without changing passwords.`;
+    renderOwnerChecklist(reassignOwnersChecklist, []);
+    reassignModal.classList.add("open");
+  });
+}
 
-  if (c.approved) { toast("Approved clients cannot be marked Not Approved.", "error"); return; }
+/* ============ ACTION CLICK DELEGATION (per-row) ============ */
+document.querySelector("#clientsTable tbody").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
 
-  const existing = getHiddenForList(c);
-  if (existing.includes(email)) {
-    toast("You have already marked this client as Not Approved.", "info");
+  const action = btn.dataset.action;
+  const id = btn.dataset.id;
+
+  // Inline rate buttons
+  if (btn.classList.contains("rate-edit-btn")) { startInlineRateEdit(id); return; }
+  if (btn.classList.contains("rate-save-btn")) { await saveInlineRateEdit(id); return; }
+  if (btn.classList.contains("rate-cancel-btn")) { cancelInlineRateEdit(); return; }
+  if (btn.classList.contains("rate-req-btn")) { await requestBottomRateEdit(id); return; }
+  if (btn.classList.contains("rate-reassign-btn")) { await reassignBottomRateEdit(id); return; }
+
+  // Inline fees buttons
+  if (btn.classList.contains("fees-edit-btn")) { startInlineFeesEdit(id); return; }
+  if (btn.classList.contains("fees-save-btn")) { await saveInlineFeesEdit(id); return; }
+  if (btn.classList.contains("fees-cancel-btn")) { cancelInlineFeesEdit(); return; }
+  if (btn.classList.contains("fees-req-btn")) { await requestFeesEdit(id); return; }
+  if (btn.classList.contains("fees-reassign-btn")) { await reassignFeesEdit(id); return; }
+
+  // Inline remark buttons
+  if (btn.classList.contains("remark-edit-btn")) { startInlineRemarkEdit(id); return; }
+  if (btn.classList.contains("remark-save-btn")) { await saveInlineRemarkEdit(id); return; }
+  if (btn.classList.contains("remark-cancel-btn")) { cancelInlineRemarkEdit(); return; }
+
+  // Action buttons
+  if (action === "edit") {
+    const c = currentClients.find(x => x.id === id);
+    if (c) openEditClient(c);
     return;
   }
-
-  if (!confirm("Mark this client as Not Approved?")) return;
-
-  const updated = [...existing, email];
-  const { error } = await supabaseClient
-    .from("clients")
-    .update({ hidden_for: updated })
-    .eq("id", id);
-
-  if (error) { toast("Update failed: " + error.message, "error"); return; }
-  toast("Client marked Not Approved — hidden from your view.", "success");
-  await refreshAll();
-}
-
-/* ============ REASSIGN MULTIPLE OWNERS (ADMIN ONLY) ============ */
-function openReassignModal(id) {
-  if (!isAdminUser()) {
-    toast("Only admin can reassign clients", "error");
+  if (action === "delete") {
+    if (!isAdminUser()) return;
+    if (!confirm("Delete this client permanently?")) return;
+    const { error } = await supabaseClient.from("clients").delete().eq("id", id);
+    if (error) { toast("Delete failed: " + error.message, "error"); return; }
+    toast("Client deleted ✓", "success");
+    await refreshAll();
     return;
   }
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-
-  reassignClientId = id;
-  reassignError.textContent = "";
-  const currentOwners = getAssignedOwners(c);
-  renderOwnerChecklist(reassignOwnersChecklist, currentOwners.length ? currentOwners : [currentUser.email]);
-  reassignModal.classList.add("open");
-}
-
-function closeReassignModal() {
-  reassignModal.classList.remove("open");
-  reassignError.textContent = "";
-  reassignClientId = null;
-}
-
-cancelReassignBtn.addEventListener("click", closeReassignModal);
-reassignModal.addEventListener("click", (e) => {
-  if (e.target === reassignModal) closeReassignModal();
+  if (action === "wa") {
+    const c = currentClients.find(x => x.id === id);
+    if (!c) return;
+    const phone = canViewRestrictedColumn(c, "phone") ? (c.phone || c.other_contact || "") : "";
+    const digits = String(phone).replace(/\D+/g, "");
+    const tpl = waForStage(c.done_stage);
+    const msg = fillTemplate(tpl, c);
+    if (!digits) { toast("No phone number available", "error"); return; }
+    const url = `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+    window.open(url, "_blank");
+    return;
+  }
+  if (action === "email") {
+    const c = currentClients.find(x => x.id === id);
+    if (!c) return;
+    const email = canViewRestrictedColumn(c, "email") ? (c.email || "") : "";
+    if (!email) { toast("No email available", "error"); return; }
+    const tpl = emailForStage(c.done_stage);
+    const body = fillTemplate(tpl, c);
+    const subject = `SRM Doors — ${c.done_stage || "Update"} — ${c.company || c.client_name || ""}`;
+    const url = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.location.href = url;
+    return;
+  }
+  if (action === "reassign") {
+    if (!isAdminUser()) return;
+    reassignMode = "single";
+    reassignClientId = id;
+    const c = currentClients.find(x => x.id === id);
+    if (!c) return;
+    reassignError.textContent = "";
+    const owners = getAssignedOwners(c);
+    const firstNonAdmin = knownUsers.find(u => owners.includes(u.email) && u.email !== ADMIN_EMAIL.toLowerCase());
+    reassignAccessUntilInput.value = firstNonAdmin?.access_expires_at
+      ? new Date(firstNonAdmin.access_expires_at).toISOString().slice(0, 10)
+      : "";
+    reassignSubtitle.textContent = "Select one or more owners and optionally set/renew their login access date without changing passwords.";
+    renderOwnerChecklist(reassignOwnersChecklist, owners);
+    reassignModal.classList.add("open");
+    return;
+  }
 });
+
+/* ============ REASSIGN MODAL ============ */
+cancelReassignBtn.addEventListener("click", () => { reassignModal.classList.remove("open"); });
+reassignModal.addEventListener("click", (e) => { if (e.target === reassignModal) reassignModal.classList.remove("open"); });
 
 confirmReassignBtn.addEventListener("click", async () => {
-  if (!isAdminUser()) { toast("Only admin can reassign clients", "error"); return; }
-  if (!reassignClientId) { closeReassignModal(); return; }
-
-  const selectedOwners = getCheckedOwnersFromContainer(reassignOwnersChecklist);
-  if (!selectedOwners.length) {
-    reassignError.textContent = "Please select at least one owner.";
-    return;
-  }
-
-  const c = currentClients.find(x => x.id === reassignClientId);
-  if (!c) { closeReassignModal(); return; }
-
-  const prevLog = parseRemarkLog(c.remark_log);
-  const nextLog = prevLog.slice();
-  const oldOwners = getAssignedOwners(c).join(", ") || "(none)";
-  const newOwnersStr = selectedOwners.join(", ");
-  const oldHidden = getHiddenForList(c);
-  nextLog.push({
-    text: `Admin updated owners from [${oldOwners}] to [${newOwnersStr}]. Not-Approved list cleared (${oldHidden.length} user(s) previously hidden).`,
-    by: currentUser?.email || "admin",
-    at: new Date().toISOString()
-  });
-
+  if (!isAdminUser()) { reassignError.textContent = "Only admin can reassign."; return; }
+  const owners = getCheckedOwnersFromContainer(reassignOwnersChecklist);
+  if (owners.length === 0) { reassignError.textContent = "Select at least one owner."; return; }
+  const accessDateVal = (reassignAccessUntilInput.value || "").trim();
   confirmReassignBtn.disabled = true;
   confirmReassignBtn.textContent = "Saving…";
 
-  const { error } = await supabaseClient
-    .from("clients")
-    .update({
-      assigned_to: selectedOwners[0],
-      assigned_owners: selectedOwners,
-      hidden_for: [],
-      remark_log: nextLog,
-      updated_at: new Date().toISOString()
-    })
-    .eq("id", reassignClientId);
-
-  confirmReassignBtn.disabled = false;
-  confirmReassignBtn.textContent = "Save Owners";
-
-  if (error) {
-    reassignError.textContent = error.message;
-    toast("Reassign failed: " + error.message, "error");
-    return;
-  }
-
-  closeReassignModal();
-  toast(`Owners updated: ${newOwnersStr}`, "success");
-  await refreshAll();
-});
-
-/* ============ COPY (ADMIN ONLY) ============ */
-async function copyClientToUser(id) {
-  if (!isAdminUser()) { toast("Only " + ADMIN_EMAIL + " can copy rows", "error"); return; }
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-  const targetInput = prompt(
-    "Copy this client to which user email(s)? (Separate multiple emails with commas)",
-    "rupesh78.rv@gmail.com"
-  );
-  if (!targetInput) return;
-  const targetEmails = targetInput
-    .split(",")
-    .map(s => s.trim().toLowerCase())
-    .filter(Boolean);
-  if (!targetEmails.length || targetEmails.some(e => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))) {
-    toast("Invalid email address", "error"); return;
-  }
-  const customPayload = {};
-  customColumnsMeta.forEach(col => {
-    if (col.col_key in c) customPayload[col.col_key] = c[col.col_key];
-  });
-  const payload = {
-    company: (c.company || "") + " (Copy)",
-    contact: c.contact || "",
-    phone: c.phone || "",
-    email: c.email || "",
-    client_name: c.client_name || "",
-    client_location: c.client_location || "",
-    client_address: c.client_address || "",
-    project_id: c.project_id || "",
-    project_name: c.project_name || "",
-    project_location: c.project_location || "",
-    project_address: c.project_address || "",
-    builder_name: c.builder_name || "",
-    architect: c.architect || "",
-    other_contact: c.other_contact || "",
-    ad_door: c.ad_door || "",
-    lifts: c.lifts || "",
-    generators: c.generators || "",
-    tiles: c.tiles || "",
-    wooden_flooring: c.wooden_flooring || "",
-    ...customPayload,
-    bottom_rate: c.bottom_rate ?? null,
-    bottom_rate_edits_used: 0,
-    bottom_rate_edit_allowance: 1,
-    bottom_rate_edit_requested: false,
-    remark: c.remark || "",
-    remark_log: parseRemarkLog(c.remark_log),
-    todo_stage: c.todo_stage || "",
-    done_stage: c.done_stage || "",
-    followup_date: c.followup_date || null,
-    notes: c.notes || "",
-    approved: false,
-    approved_at: null,
-    approved_by: null,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    assigned_to: targetEmails[0],
-    assigned_owners: targetEmails,
-    created_by: currentUser.email,
-    copied_from: c.id,
-    hidden_for: []
-  };
-  const { error } = await supabaseClient.from("clients").insert([payload]);
-  if (error) { toast("Copy failed: " + error.message, "error"); return; }
-  toast(`Copied to ${targetEmails.join(", ")} ✓`, "success");
-  await refreshAll();
-}
-
-/* ============ EXPORT EXCEL ============ */
-exportExcelBtn.addEventListener("click", () => {
-  const filtered = getFilteredClients();
-  if (filtered.length === 0) { toast("No clients to export", "error"); return; }
-  const pendingCount = filtered.filter(c => getRowStatusKey(c) === "pending").length;
-  if (pendingCount > 0) {
-    syncExportExcelState(filtered);
-    toast(`Download blocked: ${pendingCount} row(s) still have Pending status`, "error");
-    return;
-  }
-  const rows = filtered.map(c => {
-    const customColsObj = {};
-    customColumnsMeta.forEach(col => {
-      customColsObj[col.col_label] = c[col.col_key] ?? "";
-    });
-    return {
-      "Date Added": fmtDate(c.created_at),
-      "Stage": c.done_stage || "",
-      "To-Do": c.todo_stage || todoForStage(c.done_stage) || "",
-      "Follow-up Date": fmtDate(c.followup_date),
-      "Company/Project": c.company || "",
-      "Contact Person": getVisibleColumnValue(c, "contact", ""),
-      "Phone": getVisibleColumnValue(c, "phone", ""),
-      "Email": getVisibleColumnValue(c, "email", ""),
-      "Client Name": c.client_name || "",
-      "Client Location": getVisibleColumnValue(c, "client_location", ""),
-      "Client Address": getVisibleColumnValue(c, "client_address", ""),
-      "Project ID": getVisibleColumnValue(c, "project_id", ""),
-      "Project Name": c.project_name || "",
-      "Project Location": getVisibleColumnValue(c, "project_location", ""),
-      "Project Address": getVisibleColumnValue(c, "project_address", ""),
-      "Builder Name": getVisibleColumnValue(c, "builder_name", ""),
-      "Architect": getVisibleColumnValue(c, "architect", ""),
-      "Other Contact": getVisibleColumnValue(c, "other_contact", ""),
-      "AD Door": c.ad_door || "",
-      "Lifts": c.lifts || "",
-      "Generators": c.generators || "",
-      "Tiles": c.tiles || "",
-      "Wooden Flooring": c.wooden_flooring || "",
-      ...customColsObj,
-      "Bottom Rate": c.bottom_rate ?? "",
-      "Remark": c.remark || "",
-      "Remark Log": formatRemarkLogSummary(c),
-      "Notes": c.notes || "",
-      "Owners": formatOwnersDisplay(c),
-      "Status": getRowStatusLabel(c),
-      "Approved": c.approved ? "Yes" : "No",
-      "Approved At": c.approved_at ? fmtDate(c.approved_at) : "",
-      "Approved By": c.approved_by || ""
-    };
-  });
-  const ws = XLSX.utils.json_to_sheet(rows);
-  const headers = Object.keys(rows[0]);
-  ws["!cols"] = headers.map(h => ({
-    wch: Math.min(50, Math.max(h.length, ...rows.map(r => String(r[h] ?? "").length)) + 2)
-  }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "SRM Clients");
-  XLSX.writeFile(wb, `SRM_Doors_Clients_${new Date().toISOString().slice(0,10)}.xlsx`);
-  toast(`Excel downloaded (${filtered.length} rows)`, "success");
-});
-
-/* ============ EMAIL / WHATSAPP ============ */
-function buildCapturedContextLine(c) {
-  const clientName = c.client_name || c.company || "";
-  const siteName = c.project_name || c.company || "";
-  const contactPerson = getVisibleColumnValue(c, "contact", "");
-  const parts = [];
-  if (clientName) parts.push(`Client: ${clientName}`);
-  if (siteName) parts.push(`Site: ${siteName}`);
-  if (contactPerson && contactPerson !== "—") parts.push(`Contact Person: ${contactPerson}`);
-  return parts.join(" | ");
-}
-
-function openEmail(id) {
-  const c = currentClients.find(x => x.id === id);
-  const emailVal = c ? getVisibleColumnValue(c, "email", "") : "";
-  if (!c || !emailVal || emailVal === "—") return;
-  const stage = c.done_stage || "";
-  const tpl = emailForStage(stage);
-  const contextLine = buildCapturedContextLine(c);
-  const subject = encodeURIComponent(
-    `SRM Doors — ${stage || "Update"}${contextLine ? ` — ${contextLine}` : ""}`
-  );
-  const filledBody = fillTemplate(tpl, c);
-  const bodyWithHeader = contextLine
-    ? `${filledBody}\n\n---\nCaptured Details: ${contextLine}`
-    : filledBody;
-  window.open(
-    `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(emailVal)}&su=${subject}&body=${encodeURIComponent(bodyWithHeader)}`,
-    "_blank"
-  );
-}
-
-function openWhatsApp(id) {
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-  const phoneVal = getVisibleColumnValue(c, "phone", "");
-  const otherVal = getVisibleColumnValue(c, "other_contact", "");
-  const rawPhone = (phoneVal && phoneVal !== "—")
-    ? phoneVal
-    : ((otherVal && otherVal !== "—") ? otherVal : "");
-  if (!rawPhone) return;
-  const stage = c.done_stage || "";
-  const tpl = waForStage(stage);
-  let phone = String(rawPhone).replace(/\D/g, "");
-  if (phone.length === 10) phone = "91" + phone;
-  const filledText = fillTemplate(tpl, c);
-  const contextLine = buildCapturedContextLine(c);
-  const finalText = contextLine
-    ? `${filledText}\n\n_${contextLine}_`
-    : filledText;
-  window.open(`https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(finalText)}`, "_blank");
-}
-
-/* ============ CLIENT FORM ============ */
-function renderFormRemarkLog(logs) {
-  const wrap = document.getElementById("remarkLogWrap");
-  const box = document.getElementById("remarkLogHistory");
-  if (!logs || logs.length === 0) {
-    wrap.style.display = "none";
-    box.innerHTML = "";
-    return;
-  }
-  wrap.style.display = "block";
-  box.innerHTML = logs
-    .slice()
-    .reverse()
-    .map(item => `
-      <div class="remark-history-item">
-        <div class="remark-history-meta">${escapeHtml(fmtDateTime(item.at))} • ${escapeHtml(item.by || "")}</div>
-        <div>${escapeHtml(item.text || "")}</div>
-      </div>
-    `).join("");
-}
-
-clientForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-
-  if (!isAdminUser()) {
-    toast("Only admin can add or edit clients", "error");
-    return;
-  }
-
-  const msg = document.getElementById("formMsg");
-  msg.textContent = "";
-  const stage = stageSelect.value;
-  const todo = todoSelect.value || todoForStage(stage);
-  const id = document.getElementById("clientId").value;
-  const existing = id ? currentClients.find(x => x.id === id) : null;
-
-  const newRemark = document.getElementById("remarkInput").value.trim();
-  const prevLog = existing ? parseRemarkLog(existing.remark_log) : [];
-  const nextLog = prevLog.slice();
-
-  if (newRemark && (!existing || newRemark !== (existing.remark || "").trim())) {
-    nextLog.push({
-      text: newRemark,
-      by: currentUser?.email || "user",
-      at: new Date().toISOString()
-    });
-  }
-
-  const rateRaw = document.getElementById("bottomRate").value.trim();
-  const parsedRate = rateRaw === "" ? null : Number(rateRaw);
-
-  let selectedOwners = getCheckedOwnersFromContainer(formOwnersChecklist);
-  if (!selectedOwners.length) {
-    selectedOwners = existing && getAssignedOwners(existing).length
-      ? getAssignedOwners(existing)
-      : [currentUser.email.trim().toLowerCase()];
-  }
-
-  const customVals = readCustomColumnFormValues();
-
-  const payload = {
-    company: document.getElementById("companyName").value.trim(),
-    contact: document.getElementById("contactPerson").value.trim(),
-    phone: document.getElementById("phone").value.trim(),
-    email: document.getElementById("email").value.trim(),
-    other_contact: document.getElementById("otherContact").value.trim(),
-    client_name: document.getElementById("clientName").value.trim(),
-    client_location: document.getElementById("clientLocation").value.trim(),
-    client_address: document.getElementById("clientAddress").value.trim(),
-    project_id: document.getElementById("projectId").value.trim(),
-    project_name: document.getElementById("projectName").value.trim(),
-    project_location: document.getElementById("projectLocation").value.trim(),
-    project_address: document.getElementById("projectAddress").value.trim(),
-    builder_name: document.getElementById("builderName").value.trim(),
-    architect: document.getElementById("architect").value.trim(),
-    ad_door: document.getElementById("adDoor").value.trim(),
-    lifts: document.getElementById("lifts").value.trim(),
-    generators: document.getElementById("generators").value.trim(),
-    tiles: document.getElementById("tiles").value.trim(),
-    wooden_flooring: document.getElementById("woodenFlooring").value.trim(),
-    ...customVals,
-    bottom_rate: parsedRate,
-    remark: newRemark,
-    remark_log: nextLog,
-    todo_stage: todo,
-    done_stage: stage,
-    followup_date: document.getElementById("followupDate").value || null,
-    notes: document.getElementById("notes").value.trim(),
-    assigned_to: selectedOwners[0],
-    assigned_owners: selectedOwners,
-    updated_at: new Date().toISOString()
-  };
-
-  if (existing) {
-    const oldOwnersStr = getAssignedOwners(existing).join(", ") || "(none)";
-    const newOwnersStr = selectedOwners.join(", ");
-    if (oldOwnersStr !== newOwnersStr) {
-      nextLog.push({
-        text: `Owners changed: [${oldOwnersStr}] → [${newOwnersStr}]`,
-        by: currentUser?.email || "user",
-        at: new Date().toISOString()
+  try {
+    if (reassignMode === "bulk") {
+      const ids = [...selectedClientIds];
+      if (ids.length === 0) throw new Error("No clients selected.");
+      const { error: rpcErr } = await supabaseClient.rpc("bulk_reassign_clients", {
+        p_ids: ids, p_owners: owners
       });
-      payload.remark_log = nextLog;
+      if (rpcErr) {
+        for (const cid of ids) {
+          const { error } = await supabaseClient.from("clients")
+            .update({ assigned_owners: owners, assigned_to: owners.join(", "), approved: true, hidden_for: [], updated_at: new Date().toISOString() })
+            .eq("id", cid);
+          if (error) throw error;
+        }
+      }
+      if (accessDateVal) await applyAccessDateForOwners(owners, accessDateVal);
+      selectedClientIds.clear();
+      toast(`Assigned ${ids.length} client(s) to ${owners.length} owner(s) ✓`, "success");
+    } else {
+      if (!reassignClientId) throw new Error("Missing client id.");
+      const { error } = await supabaseClient.from("clients")
+        .update({ assigned_owners: owners, assigned_to: owners.join(", "), approved: true, hidden_for: [], updated_at: new Date().toISOString() })
+        .eq("id", reassignClientId);
+      if (error) throw error;
+      if (accessDateVal) await applyAccessDateForOwners(owners, accessDateVal);
+      toast(`Owners updated ✓`, "success");
     }
-  }
-
-  let error;
-  if (id) {
-    ({ error } = await supabaseClient.from("clients").update(payload).eq("id", id));
-  } else {
-    payload.created_at = new Date().toISOString();
-    payload.approved = false;
-    payload.created_by = currentUser.email;
-    payload.hidden_for = [];
-    payload.bottom_rate_edits_used = 0;
-    payload.bottom_rate_edit_allowance = 1;
-    payload.bottom_rate_edit_requested = false;
-    ({ error } = await supabaseClient.from("clients").insert([payload]));
-  }
-  if (error) { msg.textContent = error.message; toast("Save failed: " + error.message, "error"); return; }
-  toast(id ? "Project updated" : "Project added", "success");
-  resetForm(); await refreshAll();
-  document.querySelector('[data-tab="clients"]').click();
-});
-
-document.getElementById("cancelEdit").addEventListener("click", resetForm);
-
-formDeleteBtn.addEventListener("click", async () => {
-  const id = document.getElementById("clientId").value;
-  if (!id) return;
-  await deleteClient(id);
-  if (!currentClients.some(c => c.id === id)) {
-    resetForm();
-    document.querySelector('[data-tab="clients"]').click();
+    await loadKnownUsers();
+    if (document.getElementById("tab-columnPermissions")?.classList.contains("active")) {
+      renderColumnPermissionsTab();
+    }
+    reassignModal.classList.remove("open");
+    reassignClientId = null;
+    await refreshAll();
+  } catch (err) {
+    reassignError.textContent = err?.message || "Failed to save";
+  } finally {
+    confirmReassignBtn.disabled = false;
+    confirmReassignBtn.textContent = "Save Owners";
   }
 });
 
-function loadForEdit(id) {
-  if (!isAdminUser()) {
-    toast("Only admin can edit clients", "error");
-    return;
-  }
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
+/* ============ CLIENT FORM (Add / Edit) ============ */
+function openEditClient(c) {
+  document.querySelector('.tab-btn[data-tab="addClient"]').click();
   document.getElementById("clientId").value = c.id;
+  document.getElementById("formTitle").textContent = "✏ Edit Client";
   document.getElementById("companyName").value = c.company || "";
   document.getElementById("contactPerson").value = c.contact || "";
   document.getElementById("phone").value = c.phone || "";
@@ -2895,165 +2371,248 @@ function loadForEdit(id) {
   document.getElementById("generators").value = c.generators || "";
   document.getElementById("tiles").value = c.tiles || "";
   document.getElementById("woodenFlooring").value = c.wooden_flooring || "";
-  setCustomColumnFormValues(c);
   document.getElementById("bottomRate").value = c.bottom_rate ?? "";
+  document.getElementById("feesAccepted").value = c.fees_accepted ?? "";
   document.getElementById("doneStage").value = c.done_stage || "";
-  document.getElementById("followupDate").value = c.followup_date || "";
+  document.getElementById("todoStage").value = c.todo_stage || "";
+  document.getElementById("followupDate").value = c.followup_date ? String(c.followup_date).slice(0, 10) : "";
   document.getElementById("remarkInput").value = c.remark || "";
   document.getElementById("notes").value = c.notes || "";
-  todoSelect.value = c.todo_stage || todoForStage(c.done_stage) || "";
-  renderFormRemarkLog(parseRemarkLog(c.remark_log));
-  syncAdminOnlyFormFields();
+  setCustomColumnFormValues(c);
+  renderOwnerChecklist(formOwnersChecklist, getAssignedOwners(c));
   syncFormDeleteButtonVisibility();
+  syncAdminOnlyFormFields();
 
-  ownerRow.style.display = isAdminUser() ? "grid" : "none";
-  if (isAdminUser()) {
-    const owners = getAssignedOwners(c);
-    renderOwnerChecklist(formOwnersChecklist, owners.length ? owners : [currentUser.email]);
+  const logs = parseRemarkLog(c.remark_log);
+  const wrap = document.getElementById("remarkLogWrap");
+  const box = document.getElementById("remarkLogHistory");
+  if (logs.length === 0) { wrap.style.display = "none"; box.innerHTML = ""; }
+  else {
+    wrap.style.display = "block";
+    box.innerHTML = logs.slice().reverse().map(item =>
+      `<div class="remark-history-item"><div>${escapeHtml(item.text || "")}</div><div class="remark-history-meta">${escapeHtml(fmtDateTime(item.at))}${item.by ? ` — ${escapeHtml(item.by)}` : ""}</div></div>`
+    ).join("");
   }
-
-  document.getElementById("formTitle").textContent = "✏️ Edit Client / Project";
-  document.querySelector('[data-tab="addClient"]').click();
 }
 
-async function deleteClient(id) {
-  if (!isAdminUser()) {
-    toast("Only " + ADMIN_EMAIL + " can delete clients", "error");
-    return;
-  }
-  if (!confirm("Delete this project permanently?")) return;
-  const { error } = await supabaseClient.from("clients").delete().eq("id", id);
-  if (error) { toast("Delete failed: " + error.message, "error"); return; }
-  toast("Project deleted", "success");
-  await refreshAll();
-}
-
-function resetForm() {
+document.getElementById("cancelEdit").addEventListener("click", () => {
   clientForm.reset();
   document.getElementById("clientId").value = "";
-  document.getElementById("adDoor").value = "";
-  document.getElementById("lifts").value = "";
-  document.getElementById("generators").value = "";
-  document.getElementById("tiles").value = "";
-  document.getElementById("woodenFlooring").value = "";
-  setCustomColumnFormValues(null);
-  document.getElementById("bottomRate").value = "";
-  document.getElementById("formMsg").textContent = "";
   document.getElementById("formTitle").textContent = "➕ Add New Client / Project";
-  todoSelect.innerHTML = `<option value="">— none —</option>`;
-  renderFormRemarkLog([]);
-  syncAdminOnlyFormFields();
+  document.getElementById("remarkLogWrap").style.display = "none";
+  setCustomColumnFormValues(null);
   syncFormDeleteButtonVisibility();
+  document.querySelector('.tab-btn[data-tab="clients"]').click();
+});
 
-  ownerRow.style.display = isAdminUser() ? "grid" : "none";
-  if (isAdminUser()) {
-    renderOwnerChecklist(formOwnersChecklist, [currentUser.email]);
+formDeleteBtn.addEventListener("click", async () => {
+  const id = document.getElementById("clientId").value;
+  if (!id || !isAdminUser()) return;
+  if (!confirm("Delete this client permanently?")) return;
+  const { error } = await supabaseClient.from("clients").delete().eq("id", id);
+  if (error) { toast("Delete failed: " + error.message, "error"); return; }
+  toast("Client deleted ✓", "success");
+  document.getElementById("cancelEdit").click();
+  await refreshAll();
+});
+
+clientForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const id = document.getElementById("clientId").value;
+  const admin = isAdminUser();
+  if (!admin) { toast("Only admin can add or edit clients", "error"); return; }
+
+  const base = {
+    company: document.getElementById("companyName").value.trim(),
+    contact: document.getElementById("contactPerson").value.trim(),
+    phone: document.getElementById("phone").value.trim(),
+    email: document.getElementById("email").value.trim(),
+    other_contact: document.getElementById("otherContact").value.trim(),
+    client_name: document.getElementById("clientName").value.trim(),
+    client_location: document.getElementById("clientLocation").value.trim(),
+    client_address: document.getElementById("clientAddress").value.trim(),
+    project_id: document.getElementById("projectId").value.trim(),
+    project_name: document.getElementById("projectName").value.trim(),
+    project_location: document.getElementById("projectLocation").value.trim(),
+    project_address: document.getElementById("projectAddress").value.trim(),
+    builder_name: document.getElementById("builderName").value.trim(),
+    architect: document.getElementById("architect").value.trim(),
+    ad_door: document.getElementById("adDoor").value.trim(),
+    lifts: document.getElementById("lifts").value.trim(),
+    generators: document.getElementById("generators").value.trim(),
+    tiles: document.getElementById("tiles").value.trim(),
+    wooden_flooring: document.getElementById("woodenFlooring").value.trim(),
+    done_stage: document.getElementById("doneStage").value,
+    todo_stage: document.getElementById("todoStage").value,
+    followup_date: document.getElementById("followupDate").value || null,
+    remark: document.getElementById("remarkInput").value.trim(),
+    notes: document.getElementById("notes").value.trim(),
+    updated_at: new Date().toISOString()
+  };
+
+  const bottomRateRaw = document.getElementById("bottomRate").value.trim();
+  if (bottomRateRaw !== "") base.bottom_rate = Number(bottomRateRaw);
+  const feesRaw = document.getElementById("feesAccepted").value.trim();
+  if (feesRaw !== "") base.fees_accepted = Number(feesRaw);
+
+  const customVals = readCustomColumnFormValues();
+  Object.assign(base, customVals);
+
+  const owners = getCheckedOwnersFromContainer(formOwnersChecklist);
+  if (owners.length > 0) {
+    base.assigned_owners = owners;
+    base.assigned_to = owners.join(", ");
   }
-}
+
+  const formMsg = document.getElementById("formMsg");
+  formMsg.textContent = "";
+
+  if (id) {
+    const { error } = await supabaseClient.from("clients").update(base).eq("id", id);
+    if (error) { formMsg.textContent = error.message; return; }
+    toast("Client updated ✓", "success");
+  } else {
+    base.created_by = currentUser?.email || "";
+    base.approved = false;
+    base.hidden_for = [];
+    base.bottom_rate_edits_used = 0;
+    base.bottom_rate_edit_allowance = 1;
+    base.fees_accepted_edits_used = 0;
+    base.fees_accepted_edit_allowance = 1;
+    const { error } = await supabaseClient.from("clients").insert(base);
+    if (error) { formMsg.textContent = error.message; return; }
+    toast("Client added ✓", "success");
+  }
+  document.getElementById("cancelEdit").click();
+  await refreshAll();
+});
 
 /* ============ MANAGE STAGES ============ */
 function renderStageManageTable() {
   const tbody = document.querySelector("#stageManageTable tbody");
-  tbody.innerHTML = "";
-  if (stageMap.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-row">No stages yet — add one above</td></tr>`;
-    return;
-  }
-  stageMap.forEach((r, i) => {
-    const wa = r.wa_template || FALLBACK_WA_TPL;
-    const email = r.email_template || FALLBACK_EMAIL_TPL;
-    tbody.insertAdjacentHTML("beforeend", `
-      <tr data-id="${r.id}">
-        <td style="text-align:center;color:#8a7565;font-size:12px">${i + 1}</td>
-        <td><input type="text" class="edit-stage" value="${escapeHtml(r.stage)}" /></td>
-        <td><input type="text" class="edit-todo" value="${escapeHtml(r.todo)}" /></td>
-        <td>
-          <select class="edit-group">
-            <option value="active" ${r.grp === "active" ? "selected" : ""}>Active</option>
-            <option value="dead" ${r.grp === "dead" ? "selected" : ""}>Dead</option>
-          </select>
-        </td>
-        <td><textarea class="edit-wa">${escapeHtml(wa)}</textarea></td>
-        <td><textarea class="edit-email">${escapeHtml(email)}</textarea></td>
-        <td>
-          <button class="row-save" data-id="${r.id}">💾 Save</button>
-          <button class="row-delete" data-id="${r.id}">🗑</button>
-        </td>
-      </tr>
-    `);
+  if (!tbody) return;
+  tbody.innerHTML = stageMap.map((r, i) => `
+    <tr data-id="${escapeHtml(r.id || "")}">
+      <td>${i + 1}</td>
+      <td><input type="text" class="sm-stage" value="${escapeHtml(r.stage || "")}" /></td>
+      <td><input type="text" class="sm-todo" value="${escapeHtml(r.todo || "")}" /></td>
+      <td><select class="sm-grp">
+        <option value="active" ${r.grp === "active" ? "selected" : ""}>Active</option>
+        <option value="dead" ${r.grp === "dead" ? "selected" : ""}>Dead</option>
+      </select></td>
+      <td><textarea class="sm-wa">${escapeHtml(r.wa_template || "")}</textarea></td>
+      <td><textarea class="sm-email">${escapeHtml(r.email_template || "")}</textarea></td>
+      <td>
+        <button type="button" class="row-save" data-id="${escapeHtml(r.id || "")}">💾 Save</button>
+        <button type="button" class="row-delete" data-id="${escapeHtml(r.id || "")}">🗑</button>
+      </td>
+    </tr>
+  `).join("");
+
+  tbody.querySelectorAll(".row-save").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const tr = btn.closest("tr");
+      const id = btn.dataset.id;
+      const payload = {
+        stage: tr.querySelector(".sm-stage").value.trim(),
+        todo: tr.querySelector(".sm-todo").value.trim(),
+        grp: tr.querySelector(".sm-grp").value,
+        wa_template: tr.querySelector(".sm-wa").value,
+        email_template: tr.querySelector(".sm-email").value
+      };
+      const { error } = await supabaseClient.from("stage_map").update(payload).eq("id", id);
+      if (error) { toast("Save failed: " + error.message, "error"); return; }
+      toast("Stage saved ✓", "success");
+      await loadStageMap();
+    });
   });
-  tbody.querySelectorAll(".row-save").forEach(b => b.addEventListener("click", () => saveRow(b.dataset.id)));
-  tbody.querySelectorAll(".row-delete").forEach(b => b.addEventListener("click", () => deleteStage(b.dataset.id)));
-}
-
-async function saveRow(id) {
-  const tr = document.querySelector(`#stageManageTable tr[data-id="${id}"]`);
-  if (!tr) return;
-  const stage = tr.querySelector(".edit-stage").value.trim();
-  const todo = tr.querySelector(".edit-todo").value.trim();
-  const grp = tr.querySelector(".edit-group").value;
-  const wa = tr.querySelector(".edit-wa").value;
-  const email = tr.querySelector(".edit-email").value;
-  if (!stage || !todo) { toast("Stage and To-Do cannot be empty", "error"); return; }
-  const { error } = await supabaseClient.from("stage_map")
-    .update({ stage, todo, grp, wa_template: wa, email_template: email }).eq("id", id);
-  if (error) { toast("Save failed: " + error.message, "error"); return; }
-  toast("Stage updated", "success");
-  await loadStageMap();
-}
-
-async function deleteStage(id) {
-  if (!confirm("Delete this stage? Existing clients using it will keep their old stage name.")) return;
-  const { error } = await supabaseClient.from("stage_map").delete().eq("id", id);
-  if (error) { toast("Delete failed: " + error.message, "error"); return; }
-  toast("Stage deleted", "success");
-  await loadStageMap();
+  tbody.querySelectorAll(".row-delete").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      if (!confirm("Delete this stage?")) return;
+      const { error } = await supabaseClient.from("stage_map").delete().eq("id", btn.dataset.id);
+      if (error) { toast("Delete failed: " + error.message, "error"); return; }
+      toast("Stage deleted ✓", "success");
+      await loadStageMap();
+    });
+  });
 }
 
 document.getElementById("addStageBtn").addEventListener("click", async () => {
   const stage = document.getElementById("newStageName").value.trim();
   const todo = document.getElementById("newStageTodo").value.trim();
   const grp = document.getElementById("newStageGroup").value;
-  if (!stage || !todo) { toast("Stage and To-Do are required", "error"); return; }
-  const maxOrder = stageMap.reduce((m, r) => Math.max(m, r.sort_order || 0), 0);
-  const { error } = await supabaseClient.from("stage_map").insert([{
-    stage, todo, grp, sort_order: maxOrder + 1,
-    wa_template: FALLBACK_WA_TPL, email_template: FALLBACK_EMAIL_TPL
-  }]);
+  if (!stage) { toast("Enter stage name", "error"); return; }
+  const { error } = await supabaseClient.from("stage_map").insert({
+    stage, todo, grp, sort_order: stageMap.length + 1
+  });
   if (error) { toast("Add failed: " + error.message, "error"); return; }
   document.getElementById("newStageName").value = "";
   document.getElementById("newStageTodo").value = "";
-  toast("Stage added", "success");
+  toast("Stage added ✓", "success");
   await loadStageMap();
 });
 
 document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
-  const rows = document.querySelectorAll("#stageManageTable tbody tr[data-id]");
-  const updates = [];
-  rows.forEach(tr => {
-    updates.push({
-      id: tr.dataset.id,
-      stage: tr.querySelector(".edit-stage").value.trim(),
-      todo: tr.querySelector(".edit-todo").value.trim(),
-      grp: tr.querySelector(".edit-group").value,
-      wa: tr.querySelector(".edit-wa").value,
-      email: tr.querySelector(".edit-email").value
-    });
-  });
-  if (updates.some(u => !u.stage || !u.todo)) {
-    toast("All rows need Stage and To-Do filled in", "error"); return;
+  const rows = [...document.querySelectorAll("#stageManageTable tbody tr")];
+  for (const tr of rows) {
+    const id = tr.getAttribute("data-id");
+    if (!id) continue;
+    const payload = {
+      stage: tr.querySelector(".sm-stage").value.trim(),
+      todo: tr.querySelector(".sm-todo").value.trim(),
+      grp: tr.querySelector(".sm-grp").value,
+      wa_template: tr.querySelector(".sm-wa").value,
+      email_template: tr.querySelector(".sm-email").value
+    };
+    await supabaseClient.from("stage_map").update(payload).eq("id", id);
   }
-  let failed = 0;
-  for (const u of updates) {
-    const { error } = await supabaseClient.from("stage_map").update({
-      stage: u.stage, todo: u.todo, grp: u.grp,
-      wa_template: u.wa, email_template: u.email
-    }).eq("id", u.id);
-    if (error) failed++;
-  }
-  if (failed > 0) toast(`${failed} row(s) failed to save`, "error");
-  else toast("All changes saved", "success");
+  toast("All stages saved ✓", "success");
   await loadStageMap();
+});
+
+/* ============ SEARCH / TOGGLE / CLEAR ============ */
+searchInput.addEventListener("input", (e) => {
+  globalSearchTerm = e.target.value;
+  renderClients(currentClients);
+});
+showNoResponseToggle.addEventListener("change", (e) => {
+  showNoResponse = e.target.checked;
+  renderClients(currentClients);
+});
+document.getElementById("clearFiltersBtn").addEventListener("click", () => {
+  activeFilters = {};
+  globalSearchTerm = "";
+  showNoResponse = false;
+  searchInput.value = "";
+  showNoResponseToggle.checked = false;
+  renderClients(currentClients);
+});
+
+/* ============ EXCEL EXPORT ============ */
+exportExcelBtn.addEventListener("click", () => {
+  const list = getFilteredClients();
+  if (list.length === 0) { toast("No rows to export", "error"); return; }
+  const rows = list.map(c => {
+    const row = {};
+    ALL_CLIENT_COLUMNS.forEach(col => {
+      if (col.key === "row_select" || col.key === "actions") return;
+      let val = "";
+      if (col.key === "created_at") val = fmtDate(c.created_at);
+      else if (col.key === "followup_date") val = fmtDate(c.followup_date);
+      else if (col.key === "approved") val = getRowStatusLabel(c);
+      else if (col.key === "assigned_to") val = formatOwnersDisplay(c);
+      else if (col.key === "remark_log") val = formatRemarkLogSummary(c);
+      else if (!canViewRestrictedColumn(c, col.key)) val = "—";
+      else val = c[col.key] ?? "";
+      row[col.label] = val;
+    });
+    return row;
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Clients");
+  XLSX.writeFile(wb, `SRM_Doors_Clients_${new Date().toISOString().slice(0,10)}.xlsx`);
+  toast("Excel downloaded ✓", "success");
 });
 </script>
 </body>
