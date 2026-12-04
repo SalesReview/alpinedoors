@@ -1109,8 +1109,9 @@ let showNoResponse = false;
 let openFilterCol = null;
 let specialDashboardFilter = null; // null | "today" | "expired_todo" | custom block object
 
-let customDashboardBlocks = loadCustomDashboardBlocks();
-let pinnedTopStages = loadPinnedTopStages();
+let customDashboardBlocks = [];
+let pinnedTopStages = [];
+let supabaseLoginValidityByEmail = {};
 
 let reassignTargetIds = [];
 let selectedLeadIds = new Set();
@@ -1307,56 +1308,91 @@ function formatRemarkLogSummary(c) {
     .join(" | ");
 }
 
-/* ============ CUSTOM DASHBOARD BLOCKS & PINNED STAGES STORAGE ============ */
+/* ============ CUSTOM DASHBOARD BLOCKS & PINNED STAGES (SUPABASE ONLY) ============ */
 function loadCustomDashboardBlocks() {
-  try {
-    const raw = localStorage.getItem(DASH_CUSTOM_BLOCKS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+  return Array.isArray(customDashboardBlocks) ? customDashboardBlocks : [];
+}
+
+async function fetchUserDashboardPreferences(user) {
+  if (!user?.id) {
+    customDashboardBlocks = [];
+    pinnedTopStages = [];
+    return;
+  }
+
+  const { data, error } = await supabaseClient
+    .from("user_dashboard_preferences")
+    .select("custom_blocks, pinned_stages")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (error) {
+    console.warn("Supabase user_dashboard_preferences load error:", error.message);
+    customDashboardBlocks = [];
+    pinnedTopStages = [];
+    return;
+  }
+
+  customDashboardBlocks = Array.isArray(data?.custom_blocks) ? data.custom_blocks : [];
+  pinnedTopStages = Array.isArray(data?.pinned_stages)
+    ? data.pinned_stages.map(s => String(s || "").trim()).filter(Boolean)
+    : [];
+}
+
+async function persistUserDashboardPreferences(nextBlocks, nextPinned) {
+  const blocks = Array.isArray(nextBlocks) ? nextBlocks : customDashboardBlocks;
+  const pinned = Array.isArray(nextPinned)
+    ? nextPinned.map(s => String(s || "").trim()).filter(Boolean)
+    : pinnedTopStages;
+
+  customDashboardBlocks = blocks;
+  pinnedTopStages = pinned;
+
+  if (!currentUser?.id) return;
+
+  const { error } = await supabaseClient
+    .from("user_dashboard_preferences")
+    .upsert([{
+      user_id: currentUser.id,
+      custom_blocks: blocks,
+      pinned_stages: pinned,
+      updated_at: new Date().toISOString()
+    }], { onConflict: "user_id" });
+
+  if (error) {
+    toast("Failed to save dashboard preferences to Supabase: " + error.message, "error");
   }
 }
 
-function saveCustomDashboardBlocks(blocks) {
-  customDashboardBlocks = Array.isArray(blocks) ? blocks : [];
-  try {
-    localStorage.setItem(DASH_CUSTOM_BLOCKS_KEY, JSON.stringify(customDashboardBlocks));
-  } catch { /* ignore */ }
+async function saveCustomDashboardBlocks(blocks) {
+  await persistUserDashboardPreferences(Array.isArray(blocks) ? blocks : [], pinnedTopStages);
 }
 
 function loadPinnedTopStages() {
-  try {
-    const raw = localStorage.getItem(DASH_PINNED_STAGES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map(s => String(s || "").trim()).filter(Boolean) : [];
-  } catch {
-    return [];
-  }
+  return Array.isArray(pinnedTopStages) ? pinnedTopStages : [];
 }
 
-function savePinnedTopStages(list) {
-  pinnedTopStages = Array.isArray(list) ? list.map(s => String(s || "").trim()).filter(Boolean) : [];
-  try {
-    localStorage.setItem(DASH_PINNED_STAGES_KEY, JSON.stringify(pinnedTopStages));
-  } catch { /* ignore */ }
+async function savePinnedTopStages(list) {
+  const cleaned = Array.isArray(list) ? list.map(s => String(s || "").trim()).filter(Boolean) : [];
+  await persistUserDashboardPreferences(customDashboardBlocks, cleaned);
 }
 
-function togglePinStageToTop(stageName) {
+async function togglePinStageToTop(stageName) {
   const cleanStage = String(stageName || "").trim();
   if (!cleanStage) return;
-  const idx = pinnedTopStages.indexOf(cleanStage);
+  const updatedPinned = pinnedTopStages.slice();
+  const idx = updatedPinned.indexOf(cleanStage);
   if (idx !== -1) {
-    pinnedTopStages.splice(idx, 1);
+    updatedPinned.splice(idx, 1);
+    await savePinnedTopStages(updatedPinned);
+    renderDashboard(currentClients);
     toast(`Unpinned "${cleanStage}" from top`, "info");
   } else {
-    pinnedTopStages.unshift(cleanStage);
+    updatedPinned.unshift(cleanStage);
+    await savePinnedTopStages(updatedPinned);
+    renderDashboard(currentClients);
     toast(`Moved "${cleanStage}" to top of Dashboard`, "success");
   }
-  savePinnedTopStages(pinnedTopStages);
-  renderDashboard(currentClients);
 }
 
 function matchesCustomDashboardBlock(c, block) {
@@ -1392,30 +1428,19 @@ function matchesCustomDashboardBlock(c, block) {
   return true;
 }
 
-/* ============ LOGIN VALIDITY & SELF-RENEWAL (WITHOUT PASSWORD CHANGE) ============ */
+/* ============ LOGIN VALIDITY & SELF-RENEWAL (SUPABASE ONLY) ============ */
 function loadLocalLoginValidityMap() {
-  try {
-    const raw = localStorage.getItem(OWNER_LOGIN_VALIDITY_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return (parsed && typeof parsed === "object") ? parsed : {};
-  } catch {
-    return {};
-  }
+  return { ...supabaseLoginValidityByEmail };
 }
 
 function saveLocalLoginValidity(email, validUntilDate) {
   const cleanEmail = String(email || "").trim().toLowerCase();
   if (!cleanEmail) return;
-  const map = loadLocalLoginValidityMap();
   if (validUntilDate) {
-    map[cleanEmail] = validUntilDate;
+    supabaseLoginValidityByEmail[cleanEmail] = String(validUntilDate).slice(0, 10);
   } else {
-    delete map[cleanEmail];
+    delete supabaseLoginValidityByEmail[cleanEmail];
   }
-  try {
-    localStorage.setItem(OWNER_LOGIN_VALIDITY_KEY, JSON.stringify(map));
-  } catch { /* ignore */ }
 }
 
 async function getUserLoginValidUntil(user) {
@@ -1443,9 +1468,10 @@ async function getUserLoginValidUntil(user) {
       validUntil = String(data.login_valid_until).slice(0, 10);
     }
   }
-  if (!validUntil) {
-    const localMap = loadLocalLoginValidityMap();
-    if (localMap[email]) validUntil = String(localMap[email]).slice(0, 10);
+  if (validUntil) {
+    supabaseLoginValidityByEmail[email] = validUntil;
+  } else if (supabaseLoginValidityByEmail[email]) {
+    validUntil = supabaseLoginValidityByEmail[email];
   }
   return validUntil || null;
 }
@@ -1465,10 +1491,13 @@ async function setOwnersLoginValidUntil(ownerEmails, validUntilDate) {
 
   for (const email of targets) {
     saveLocalLoginValidity(email, cleanDate);
-    await supabaseClient
+    const { error } = await supabaseClient
       .from("profiles")
       .update({ login_valid_until: cleanDate })
       .eq("email", email);
+    if (error) {
+      toast(`Failed to update login validity for ${email}: ` + error.message, "error");
+    }
   }
 }
 
@@ -1480,14 +1509,20 @@ renewLoginBtn.addEventListener("click", async () => {
   renewLoginBtn.disabled = true;
   renewLoginBtn.textContent = "Renewing Login…";
 
-  saveLocalLoginValidity(email, renewedDate);
-  await supabaseClient
+  const { error } = await supabaseClient
     .from("profiles")
     .update({ login_valid_until: renewedDate })
     .eq("email", email);
 
   renewLoginBtn.disabled = false;
   renewLoginBtn.textContent = "🔄 Renew Login (Keep Same Password)";
+
+  if (error) {
+    toast("Failed to renew login in Supabase: " + error.message, "error");
+    return;
+  }
+
+  saveLocalLoginValidity(email, renewedDate);
 
   const userToLogin = pendingRenewalUser;
   pendingRenewalUser = null;
@@ -1656,31 +1691,21 @@ function isUserAssignedToClient(c, email) {
   return getAssignedOwners(c).includes(cleanEmail);
 }
 
-/* ---- Owner Column Visibility Permissions ---- */
+/* ---- Owner Column Visibility Permissions (SUPABASE ONLY) ---- */
 function getDefaultColumnKeys() {
   return ALL_CLIENT_COLUMNS.map(col => col.key);
 }
 
 function loadLocalColumnPermissions() {
-  try {
-    const raw = localStorage.getItem(COL_PERM_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return (parsed && typeof parsed === "object") ? parsed : {};
-  } catch {
-    return {};
-  }
+  return { ...ownerColumnPermissions };
 }
 
 function saveLocalColumnPermissions(mapObj) {
-  try {
-    localStorage.setItem(COL_PERM_STORAGE_KEY, JSON.stringify(mapObj));
-  } catch { /* ignore */ }
+  ownerColumnPermissions = (mapObj && typeof mapObj === "object") ? { ...mapObj } : {};
 }
 
 async function loadOwnerColumnPermissions() {
-  const localMap = loadLocalColumnPermissions();
-  ownerColumnPermissions = { ...localMap };
+  ownerColumnPermissions = {};
 
   const { data, error } = await supabaseClient
     .from("owner_column_permissions")
@@ -1699,7 +1724,6 @@ async function loadOwnerColumnPermissions() {
       ownerColumnPermissions[email] = row.allowed_columns.map(String);
     }
   });
-  saveLocalColumnPermissions(ownerColumnPermissions);
 }
 
 function getAllowedColumnsForUser(email) {
@@ -2015,6 +2039,8 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
   await supabaseClient.auth.signOut();
   currentUser = null;
   pendingRenewalUser = null;
+  customDashboardBlocks = [];
+  pinnedTopStages = [];
   selectedLeadIds.clear();
   editingRateRowId = null;
   editingFeesRowId = null;
@@ -2152,6 +2178,7 @@ async function showApp(user, skipExpiryCheck = false) {
   if (selectLeadTh) selectLeadTh.style.display = admin ? "" : "none";
   ownerRow.style.display = admin ? "grid" : "none";
 
+  await fetchUserDashboardPreferences(user);
   await loadKnownUsers();
   await loadOwnerColumnPermissions();
   await loadCustomClientColumns();
@@ -2269,7 +2296,7 @@ const newDashBlockField = document.getElementById("newDashBlockField");
 const newDashBlockValue = document.getElementById("newDashBlockValue");
 
 if (addDashBlockBtn) {
-  addDashBlockBtn.addEventListener("click", () => {
+  addDashBlockBtn.addEventListener("click", async () => {
     const field = (newDashBlockField?.value || "done_stage").trim();
     const rawVal = (newDashBlockValue?.value || "").trim();
     const rawTitle = (newDashBlockTitle?.value || "").trim();
@@ -2287,7 +2314,7 @@ if (addDashBlockBtn) {
       value: rawVal
     };
 
-    saveCustomDashboardBlocks([...customDashboardBlocks, newBlock]);
+    await saveCustomDashboardBlocks([...customDashboardBlocks, newBlock]);
     if (newDashBlockTitle) newDashBlockTitle.value = "";
     if (newDashBlockValue) newDashBlockValue.value = "";
     renderDashboard(currentClients);
@@ -2487,8 +2514,8 @@ async function saveOwnerColumnPermission(ownerEmail) {
       updated_at: new Date().toISOString()
     }], { onConflict: "owner_email" });
 
-  if (error && !colPermTableMissing) {
-    toast("Saved locally (DB sync note: " + error.message + ")", "info");
+  if (error) {
+    toast("Failed to save column permissions to Supabase: " + error.message, "error");
   }
   applyColumnVisibilityToTable();
 }
@@ -2558,6 +2585,7 @@ function getUserAccessibleClients(clients) {
 }
 
 async function refreshAll() {
+  await fetchUserDashboardPreferences(currentUser);
   const rawClients = await fetchClients();
   currentClients = getUserAccessibleClients(rawClients);
   const validIds = new Set(currentClients.map(c => String(c.id)));
@@ -2616,10 +2644,10 @@ function renderDashboard(clients) {
       });
 
       customBlocksEl.querySelectorAll("[data-del-block]").forEach(btn => {
-        btn.addEventListener("click", (e) => {
+        btn.addEventListener("click", async (e) => {
           e.stopPropagation();
           const delId = btn.getAttribute("data-del-block");
-          saveCustomDashboardBlocks(customDashboardBlocks.filter(b => b.id !== delId));
+          await saveCustomDashboardBlocks(customDashboardBlocks.filter(b => b.id !== delId));
           renderDashboard(currentClients);
           toast("Removed filter block", "info");
         });
@@ -2698,10 +2726,10 @@ function renderDashboard(clients) {
       });
 
       stagesBlocksEl.querySelectorAll("[data-pin-stage]").forEach(btn => {
-        btn.addEventListener("click", (e) => {
+        btn.addEventListener("click", async (e) => {
           e.stopPropagation();
           const stg = btn.getAttribute("data-pin-stage");
-          togglePinStageToTop(stg);
+          await togglePinStageToTop(stg);
         });
       });
     }
