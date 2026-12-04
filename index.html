@@ -81,7 +81,7 @@ body.print-blocked { display: none !important; }
 #summaryStats .stat b { color: #6b4226; font-size: 16px; }
 #summaryStats .dead b { color: #c62828; }
 
-/* Dashboard Quick Filter Blocks (Stages, Today's, Expired To-Do) */
+/* Dashboard Quick Filter Blocks (Stages, Today's, Expired To-Do, Custom Blocks & Pin-to-Top) */
 .dash-quick-blocks-wrap { display: flex; flex-direction: column; gap: 20px; margin-bottom: 22px; }
 .dash-status-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .dash-action-block {
@@ -119,6 +119,97 @@ body.print-blocked { display: none !important; }
 }
 .dash-action-block.today-block .dash-action-count { color: #1a73e8; background: #eef5fe; border-color: #c7dcfb; }
 .dash-action-block.expired-block .dash-action-count { color: #c62828; background: #fdecea; border-color: #f8c6c2; }
+
+.dash-custom-blocks-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 14px rgba(107,66,38,.08);
+  border-top: 4px solid #2d8e47;
+}
+.dash-custom-blocks-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.dash-custom-blocks-header h3 { color: #3a2a1e; font-size: 16px; font-weight: 700; margin: 0; }
+.dash-add-block-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  background: #faf6f1;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #e5ddd5;
+  margin-bottom: 14px;
+}
+.dash-add-block-form input, .dash-add-block-form select {
+  padding: 8px 10px;
+  border: 1px solid #d0c8c0;
+  border-radius: 7px;
+  font-size: 13px;
+  background: #fff;
+}
+.dash-add-block-form input:focus, .dash-add-block-form select:focus {
+  outline: none;
+  border-color: #6b4226;
+}
+.dash-add-block-btn {
+  background: #2d8e47;
+  color: #fff;
+  border: none;
+  padding: 9px 15px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dash-add-block-btn:hover { background: #247239; }
+.custom-filter-tile {
+  background: #faf6f1;
+  border: 1px solid #e5ddd5;
+  border-left: 4px solid #2d8e47;
+  border-radius: 10px;
+  padding: 13px 15px;
+  cursor: pointer;
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  position: relative;
+}
+.custom-filter-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(107,66,38,.14);
+  background: #f3ece4;
+}
+.custom-tile-meta {
+  font-size: 12px;
+  color: #6b5d52;
+}
+.custom-tile-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.custom-tile-del-btn {
+  background: #fdecea;
+  color: #c62828;
+  border: 1px solid #f5c6cb;
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.custom-tile-del-btn:hover { background: #c62828; color: #fff; }
 
 .dash-stages-block-card {
   background: #fff;
@@ -161,6 +252,12 @@ body.print-blocked { display: none !important; }
   background: #f3ece4;
 }
 .stage-filter-tile.dead-tile { border-left-color: #c62828; }
+.stage-filter-tile.pinned-top-tile {
+  background: #fff8e7;
+  border-color: #d4a548;
+  border-left: 5px solid #d4a548;
+  box-shadow: 0 4px 14px rgba(212,165,72,.2);
+}
 .stage-tile-top {
   display: flex;
   justify-content: space-between;
@@ -172,6 +269,32 @@ body.print-blocked { display: none !important; }
   font-weight: 700;
   color: #3a2a1e;
   line-height: 1.3;
+}
+.stage-tile-actions-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.stage-pin-top-btn {
+  background: #ede4da;
+  color: #52321c;
+  border: 1px solid #d4c4b3;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.stage-pin-top-btn:hover {
+  background: #6b4226;
+  color: #fff;
+  border-color: #6b4226;
+}
+.stage-filter-tile.pinned-top-tile .stage-pin-top-btn {
+  background: #d4a548;
+  color: #fff;
+  border-color: #c09135;
 }
 .stage-tile-count {
   background: #6b4226;
@@ -193,6 +316,28 @@ body.print-blocked { display: none !important; }
   line-height: 1.35;
 }
 .stage-tile-todo b { color: #6b4226; }
+
+/* Mouse Drag-and-Drop in Manage Stages */
+.drag-handle-cell {
+  text-align: center;
+  color: #6b4226;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: grab;
+  user-select: none;
+  width: 44px;
+}
+.drag-handle-cell:active { cursor: grabbing; }
+#stageManageTable tr.dragging-row {
+  opacity: 0.55;
+  background: #f3ece4 !important;
+}
+#stageManageTable tr.drag-over-top {
+  border-top: 3px solid #1a73e8 !important;
+}
+#stageManageTable tr.drag-over-bottom {
+  border-bottom: 3px solid #1a73e8 !important;
+}
 
 .clients-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
 .clients-header h2 { margin: 0; }
@@ -469,10 +614,31 @@ body.print-blocked { display: none !important; }
         </div>
       </div>
 
+      <div class="dash-custom-blocks-card">
+        <div class="dash-custom-blocks-header">
+          <h3>🧩 Custom Filter Blocks</h3>
+          <span class="dash-stages-block-hint">Add custom filter blocks and click any block to filter Clients</span>
+        </div>
+        <div class="dash-add-block-form" id="dashAddBlockForm">
+          <input type="text" id="newDashBlockTitle" placeholder="Block Title (e.g. Approved Leads)" style="flex:1;min-width:170px;" />
+          <select id="newDashBlockField">
+            <option value="done_stage">Filter By: Stage</option>
+            <option value="todo_stage">Filter By: To-Do</option>
+            <option value="status">Filter By: Status</option>
+            <option value="followup">Filter By: Follow-Up Window</option>
+            <option value="owner">Filter By: Owner</option>
+            <option value="search">Filter By: Keyword Search</option>
+          </select>
+          <input type="text" id="newDashBlockValue" placeholder="Filter Value (e.g. Approved, Today, Overdue, or stage/keyword)" style="flex:1.4;min-width:210px;" />
+          <button type="button" id="addDashBlockBtn" class="dash-add-block-btn">➕ Add Filter Block</button>
+        </div>
+        <div id="dashboardCustomBlocks" class="dash-stages-grid"></div>
+      </div>
+
       <div class="dash-stages-block-card">
         <div class="dash-stages-block-header">
           <h3>🗂️ Stages Overview & Mapped To-Dos</h3>
-          <span class="dash-stages-block-hint">Click any stage block to open Clients filtered by that stage</span>
+          <span class="dash-stages-block-hint">Click a stage block to filter Clients • Click "⬆ Top" to move any stage to the top</span>
         </div>
         <div id="dashboardStagesBlocks" class="dash-stages-grid"></div>
       </div>
@@ -695,7 +861,7 @@ body.print-blocked { display: none !important; }
   <section id="tab-manageStages" class="tab-panel">
     <h2>⚙️ Manage Stages, To-Dos & Messages</h2>
     <p style="color:#6b5d52;margin-bottom:10px;font-size:14px">
-      Each stage has its own WhatsApp & Email template. The template used for a client is picked from the client's <b>current stage</b>.
+      Drag any stage row using the <b>⋮⋮</b> handle with your mouse to move it up or down, then click <b>Save All Changes</b> (or reorder immediately).
     </p>
     <p style="color:#6b5d52;margin-bottom:16px;font-size:12.5px">
       Available placeholders: <code>{contact}</code>, <code>{contact_person}</code>, <code>{client_name}</code>, <code>{site_name}</code>, <code>{company}</code>, <code>{phone}</code>, <code>{email}</code>, <code>{stage}</code>, <code>{todo}</code>, <code>{followup}</code>, <code>{bottom_rate}</code>, <code>{fees_accepted}</code>, <code>{remark}</code>, <code>{notes}</code>
@@ -711,6 +877,7 @@ body.print-blocked { display: none !important; }
     </div>
     <table id="stageManageTable">
       <thead><tr>
+        <th style="width:44px;text-align:center">Move</th>
         <th style="width:30px">#</th>
         <th style="width:180px">Stage</th>
         <th style="width:180px">To-Do</th>
@@ -884,6 +1051,8 @@ const ADMIN_EMAIL = "salesreviewmanagement@gmail.com";
 const AUTO_HIDE_DAYS = 14;
 const COL_PERM_STORAGE_KEY = "srm_doors_owner_column_permissions_v1";
 const OWNER_LOGIN_VALIDITY_KEY = "srm_doors_owner_login_validity_v1";
+const DASH_CUSTOM_BLOCKS_KEY = "srm_doors_dashboard_custom_blocks_v1";
+const DASH_PINNED_STAGES_KEY = "srm_doors_dashboard_pinned_stages_v1";
 
 const BASE_CLIENT_COLUMNS = [
   { key: "created_at", label: "Date Added" },
@@ -938,7 +1107,10 @@ let activeFilters = {};
 let globalSearchTerm = "";
 let showNoResponse = false;
 let openFilterCol = null;
-let specialDashboardFilter = null; // null | "today" | "expired_todo"
+let specialDashboardFilter = null; // null | "today" | "expired_todo" | custom block object
+
+let customDashboardBlocks = loadCustomDashboardBlocks();
+let pinnedTopStages = loadPinnedTopStages();
 
 let reassignTargetIds = [];
 let selectedLeadIds = new Set();
@@ -1133,6 +1305,91 @@ function formatRemarkLogSummary(c) {
   return logs
     .map(item => `[${fmtDateTime(item.at)}] ${item.text || ""}${item.by ? ` (${item.by})` : ""}`)
     .join(" | ");
+}
+
+/* ============ CUSTOM DASHBOARD BLOCKS & PINNED STAGES STORAGE ============ */
+function loadCustomDashboardBlocks() {
+  try {
+    const raw = localStorage.getItem(DASH_CUSTOM_BLOCKS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomDashboardBlocks(blocks) {
+  customDashboardBlocks = Array.isArray(blocks) ? blocks : [];
+  try {
+    localStorage.setItem(DASH_CUSTOM_BLOCKS_KEY, JSON.stringify(customDashboardBlocks));
+  } catch { /* ignore */ }
+}
+
+function loadPinnedTopStages() {
+  try {
+    const raw = localStorage.getItem(DASH_PINNED_STAGES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(s => String(s || "").trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePinnedTopStages(list) {
+  pinnedTopStages = Array.isArray(list) ? list.map(s => String(s || "").trim()).filter(Boolean) : [];
+  try {
+    localStorage.setItem(DASH_PINNED_STAGES_KEY, JSON.stringify(pinnedTopStages));
+  } catch { /* ignore */ }
+}
+
+function togglePinStageToTop(stageName) {
+  const cleanStage = String(stageName || "").trim();
+  if (!cleanStage) return;
+  const idx = pinnedTopStages.indexOf(cleanStage);
+  if (idx !== -1) {
+    pinnedTopStages.splice(idx, 1);
+    toast(`Unpinned "${cleanStage}" from top`, "info");
+  } else {
+    pinnedTopStages.unshift(cleanStage);
+    toast(`Moved "${cleanStage}" to top of Dashboard`, "success");
+  }
+  savePinnedTopStages(pinnedTopStages);
+  renderDashboard(currentClients);
+}
+
+function matchesCustomDashboardBlock(c, block) {
+  if (!block) return true;
+  const field = String(block.field || "done_stage").trim();
+  const val = String(block.value || "").trim().toLowerCase();
+
+  if (field === "done_stage") {
+    return String(c.done_stage || "").trim().toLowerCase() === val;
+  }
+  if (field === "todo_stage") {
+    const todo = String(c.todo_stage || todoForStage(c.done_stage) || "").trim().toLowerCase();
+    return todo === val || todo.includes(val);
+  }
+  if (field === "status") {
+    return getRowStatusLabel(c).toLowerCase() === val || getRowStatusKey(c).toLowerCase() === val;
+  }
+  if (field === "followup") {
+    if (val === "today") return isFollowupToday(c);
+    if (val === "expired" || val === "overdue" || val === "expired_todo") return isFollowupExpiredTodo(c);
+    return fmtDate(c.followup_date).toLowerCase().includes(val) || getClientFollowupIsoDate(c).includes(val);
+  }
+  if (field === "owner") {
+    return formatOwnersDisplay(c).toLowerCase().includes(val);
+  }
+  if (field === "search") {
+    const haystack = [
+      c.company, c.contact, c.phone, c.email, c.client_name, c.project_name,
+      c.done_stage, c.todo_stage, c.remark, c.notes, formatOwnersDisplay(c)
+    ].map(x => String(x || "").toLowerCase()).join(" ");
+    return haystack.includes(val);
+  }
+  return true;
 }
 
 /* ============ LOGIN VALIDITY & SELF-RENEWAL (WITHOUT PASSWORD CHANGE) ============ */
@@ -1944,7 +2201,7 @@ document.querySelectorAll(".tab-btn").forEach(btn => {
   });
 });
 
-/* ============ DASHBOARD QUICK FILTER NAVIGATION ============ */
+/* ============ DASHBOARD QUICK FILTER NAVIGATION & CUSTOM BLOCKS ============ */
 function navigateToClientsWithStageFilter(stageName) {
   activeFilters = { done_stage: new Set([stageName]) };
   specialDashboardFilter = null;
@@ -1975,6 +2232,20 @@ function navigateToClientsWithSpecialFilter(filterType) {
   }
 }
 
+function navigateToClientsWithCustomBlock(block) {
+  if (!block) return;
+  activeFilters = {};
+  globalSearchTerm = "";
+  searchInput.value = "";
+  showNoResponse = false;
+  showNoResponseToggle.checked = false;
+  specialDashboardFilter = { type: "custom_block", block };
+  closeAllFilterPopups();
+  renderClients(currentClients);
+  activateTab("clients");
+  toast(`Filtered by Block: ${block.title || block.value}`, "info");
+}
+
 const todayBlockCard = document.getElementById("todayBlockCard");
 const expiredTodoBlockCard = document.getElementById("expiredTodoBlockCard");
 
@@ -1989,6 +2260,38 @@ if (expiredTodoBlockCard) {
   expiredTodoBlockCard.addEventListener("click", () => navigateToClientsWithSpecialFilter("expired_todo"));
   expiredTodoBlockCard.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); navigateToClientsWithSpecialFilter("expired_todo"); }
+  });
+}
+
+const addDashBlockBtn = document.getElementById("addDashBlockBtn");
+const newDashBlockTitle = document.getElementById("newDashBlockTitle");
+const newDashBlockField = document.getElementById("newDashBlockField");
+const newDashBlockValue = document.getElementById("newDashBlockValue");
+
+if (addDashBlockBtn) {
+  addDashBlockBtn.addEventListener("click", () => {
+    const field = (newDashBlockField?.value || "done_stage").trim();
+    const rawVal = (newDashBlockValue?.value || "").trim();
+    const rawTitle = (newDashBlockTitle?.value || "").trim();
+
+    if (!rawVal) {
+      toast("Please enter a filter value for the dashboard block", "error");
+      return;
+    }
+
+    const title = rawTitle || `${field}: ${rawVal}`;
+    const newBlock = {
+      id: "blk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      title,
+      field,
+      value: rawVal
+    };
+
+    saveCustomDashboardBlocks([...customDashboardBlocks, newBlock]);
+    if (newDashBlockTitle) newDashBlockTitle.value = "";
+    if (newDashBlockValue) newDashBlockValue.value = "";
+    renderDashboard(currentClients);
+    toast(`Added dashboard block "${title}" ✓`, "success");
   });
 }
 
@@ -2080,7 +2383,6 @@ if (addDynamicColBtn) {
     const createdKey = data?.col_key || key;
     const createdLabel = data?.col_label || label;
 
-    // Optimistically ensure metadata includes the new column even if read replica lags
     if (!customColumnsMeta.some(c => c.col_key === createdKey)) {
       customColumnsMeta.push({
         col_key: createdKey,
@@ -2275,6 +2577,56 @@ function renderDashboard(clients) {
   if (todayCountEl) todayCountEl.textContent = String(todayCount);
   if (expiredCountEl) expiredCountEl.textContent = String(expiredTodoCount);
 
+  // Render Custom Filter Blocks
+  const customBlocksEl = document.getElementById("dashboardCustomBlocks");
+  if (customBlocksEl) {
+    if (!customDashboardBlocks.length) {
+      customBlocksEl.innerHTML = `<div class="empty-row" style="grid-column:1/-1;padding:12px !important;">No custom filter blocks added yet. Use the form above to add one.</div>`;
+    } else {
+      customBlocksEl.innerHTML = customDashboardBlocks.map(blk => {
+        const count = visible.filter(c => matchesCustomDashboardBlock(c, blk)).length;
+        return `
+          <div class="custom-filter-tile" data-block-id="${escapeHtml(blk.id)}" role="button" tabindex="0" title="Click to filter Clients by ${escapeHtml(blk.title)}">
+            <div class="stage-tile-top">
+              <div class="stage-tile-name">${escapeHtml(blk.title)}</div>
+              <div class="stage-tile-count">${count}</div>
+            </div>
+            <div class="custom-tile-footer">
+              <span class="custom-tile-meta">${escapeHtml(blk.field)}: <b>${escapeHtml(blk.value)}</b></span>
+              <button type="button" class="custom-tile-del-btn" data-del-block="${escapeHtml(blk.id)}" title="Remove block">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      customBlocksEl.querySelectorAll(".custom-filter-tile").forEach(tile => {
+        const bid = tile.getAttribute("data-block-id");
+        const blk = customDashboardBlocks.find(b => b.id === bid);
+        if (!blk) return;
+        tile.addEventListener("click", (e) => {
+          if (e.target.closest("[data-del-block]")) return;
+          navigateToClientsWithCustomBlock(blk);
+        });
+        tile.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            navigateToClientsWithCustomBlock(blk);
+          }
+        });
+      });
+
+      customBlocksEl.querySelectorAll("[data-del-block]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const delId = btn.getAttribute("data-del-block");
+          saveCustomDashboardBlocks(customDashboardBlocks.filter(b => b.id !== delId));
+          renderDashboard(currentClients);
+          toast("Removed filter block", "info");
+        });
+      });
+    }
+  }
+
   const stageSummary = {}; let deadCount = 0;
   visible.forEach(c => {
     const stage = (c.done_stage || "").trim();
@@ -2283,7 +2635,7 @@ function renderDashboard(clients) {
     else stageSummary[stage] = (stageSummary[stage] || 0) + 1;
   });
 
-  // Render Stages Block (each stage, number of leads in that stage, and To-Do written against that stage)
+  // Render Stages Block (each stage, number of leads in that stage, To-Do, and Pin-to-Top)
   const stagesBlocksEl = document.getElementById("dashboardStagesBlocks");
   if (stagesBlocksEl) {
     const configuredStages = stageMap.map(r => ({
@@ -2301,18 +2653,29 @@ function renderDashboard(clients) {
       isDead: deadStages.has(s)
     }));
 
-    const allStageCards = [...configuredStages, ...extraStagesInData];
+    const combinedStages = [...configuredStages, ...extraStagesInData];
+    const pinnedSet = new Set(pinnedTopStages);
+    const orderedPinned = pinnedTopStages
+      .map(name => combinedStages.find(item => item.stage === name))
+      .filter(Boolean);
+    const remainingStages = combinedStages.filter(item => !pinnedSet.has(item.stage));
+    const allStageCards = [...orderedPinned, ...remainingStages];
+
     if (allStageCards.length === 0) {
       stagesBlocksEl.innerHTML = `<div class="empty-row" style="grid-column:1/-1;">No stages configured yet</div>`;
     } else {
       stagesBlocksEl.innerHTML = allStageCards.map(item => {
         const count = visible.filter(c => (c.done_stage || "").trim() === item.stage).length;
         const todoText = item.todo ? escapeHtml(item.todo) : `<span style="color:#999;font-style:italic;">No to-do mapped</span>`;
+        const isPinned = pinnedSet.has(item.stage);
         return `
-          <div class="stage-filter-tile ${item.isDead ? "dead-tile" : ""}" data-stage-name="${escapeHtml(item.stage)}" role="button" tabindex="0" title="Click to filter Clients by ${escapeHtml(item.stage)}">
+          <div class="stage-filter-tile ${item.isDead ? "dead-tile" : ""} ${isPinned ? "pinned-top-tile" : ""}" data-stage-name="${escapeHtml(item.stage)}" role="button" tabindex="0" title="Click to filter Clients by ${escapeHtml(item.stage)}">
             <div class="stage-tile-top">
-              <div class="stage-tile-name">${escapeHtml(item.stage)}</div>
-              <div class="stage-tile-count">${count}</div>
+              <div class="stage-tile-name">${isPinned ? "📌 " : ""}${escapeHtml(item.stage)}</div>
+              <div class="stage-tile-actions-right">
+                <button type="button" class="stage-pin-top-btn" data-pin-stage="${escapeHtml(item.stage)}" title="${isPinned ? "Unpin from top" : "Move stage to top"}">${isPinned ? "📌 Top" : "⬆ Top"}</button>
+                <div class="stage-tile-count">${count}</div>
+              </div>
             </div>
             <div class="stage-tile-todo"><b>To-Do:</b> ${todoText}</div>
           </div>
@@ -2322,12 +2685,23 @@ function renderDashboard(clients) {
       stagesBlocksEl.querySelectorAll(".stage-filter-tile").forEach(tile => {
         const stg = tile.getAttribute("data-stage-name");
         if (!stg) return;
-        tile.addEventListener("click", () => navigateToClientsWithStageFilter(stg));
+        tile.addEventListener("click", (e) => {
+          if (e.target.closest("[data-pin-stage]")) return;
+          navigateToClientsWithStageFilter(stg);
+        });
         tile.addEventListener("keydown", (e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             navigateToClientsWithStageFilter(stg);
           }
+        });
+      });
+
+      stagesBlocksEl.querySelectorAll("[data-pin-stage]").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const stg = btn.getAttribute("data-pin-stage");
+          togglePinStageToTop(stg);
         });
       });
     }
@@ -2399,6 +2773,9 @@ function getBaseAccessibleClients() {
     if (!showNoResponse && isRowAutoHidden(c)) return false;
     if (specialDashboardFilter === "today" && !isFollowupToday(c)) return false;
     if (specialDashboardFilter === "expired_todo" && !isFollowupExpiredTodo(c)) return false;
+    if (specialDashboardFilter && typeof specialDashboardFilter === "object" && specialDashboardFilter.type === "custom_block") {
+      if (!matchesCustomDashboardBlock(c, specialDashboardFilter.block)) return false;
+    }
     return true;
   });
 }
@@ -3832,12 +4209,92 @@ function resetForm() {
   }
 }
 
-/* ============ MANAGE STAGES ============ */
+/* ============ MANAGE STAGES (WITH MOUSE DRAG-AND-DROP UP/DOWN) ============ */
+let draggedStageRow = null;
+
+function refreshStageRowNumbersAndCache() {
+  const tbody = document.querySelector("#stageManageTable tbody");
+  const rows = [...tbody.querySelectorAll("tr[data-id]")];
+  rows.forEach((tr, idx) => {
+    const numCell = tr.querySelector(".stage-row-num");
+    if (numCell) numCell.textContent = String(idx + 1);
+  });
+}
+
+function attachStageDragAndDropHandlers() {
+  const tbody = document.querySelector("#stageManageTable tbody");
+  if (!tbody) return;
+  const rows = [...tbody.querySelectorAll("tr[data-id]")];
+
+  rows.forEach(tr => {
+    const handle = tr.querySelector(".drag-handle-cell");
+    if (handle) {
+      handle.addEventListener("mousedown", () => {
+        tr.setAttribute("draggable", "true");
+      });
+      handle.addEventListener("mouseup", () => {
+        tr.removeAttribute("draggable");
+      });
+    }
+
+    tr.addEventListener("dragstart", (e) => {
+      draggedStageRow = tr;
+      tr.classList.add("dragging-row");
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", tr.dataset.id || "");
+      }
+    });
+
+    tr.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      if (!draggedStageRow || draggedStageRow === tr) return;
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+
+      tbody.querySelectorAll("tr.drag-over-top, tr.drag-over-bottom").forEach(other => {
+        other.classList.remove("drag-over-top", "drag-over-bottom");
+      });
+
+      const rect = tr.getBoundingClientRect();
+      const before = (e.clientY - rect.top) < rect.height / 2;
+      tr.classList.add(before ? "drag-over-top" : "drag-over-bottom");
+    });
+
+    tr.addEventListener("dragleave", () => {
+      tr.classList.remove("drag-over-top", "drag-over-bottom");
+    });
+
+    tr.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const insertBeforeTarget = tr.classList.contains("drag-over-top");
+      tbody.querySelectorAll("tr.drag-over-top, tr.drag-over-bottom").forEach(other => {
+        other.classList.remove("drag-over-top", "drag-over-bottom");
+      });
+
+      if (!draggedStageRow || draggedStageRow === tr) return;
+      if (insertBeforeTarget) {
+        tbody.insertBefore(draggedStageRow, tr);
+      } else {
+        tbody.insertBefore(draggedStageRow, tr.nextSibling);
+      }
+      refreshStageRowNumbersAndCache();
+    });
+
+    tr.addEventListener("dragend", () => {
+      tbody.querySelectorAll("tr.dragging-row, tr.drag-over-top, tr.drag-over-bottom").forEach(other => {
+        other.classList.remove("dragging-row", "drag-over-top", "drag-over-bottom");
+        other.removeAttribute("draggable");
+      });
+      draggedStageRow = null;
+    });
+  });
+}
+
 function renderStageManageTable() {
   const tbody = document.querySelector("#stageManageTable tbody");
   tbody.innerHTML = "";
   if (stageMap.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="7" class="empty-row">No stages yet — add one above</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-row">No stages yet — add one above</td></tr>`;
     return;
   }
   stageMap.forEach((r, i) => {
@@ -3845,7 +4302,8 @@ function renderStageManageTable() {
     const email = r.email_template || FALLBACK_EMAIL_TPL;
     tbody.insertAdjacentHTML("beforeend", `
       <tr data-id="${r.id}">
-        <td style="text-align:center;color:#8a7565;font-size:12px">${i + 1}</td>
+        <td class="drag-handle-cell" title="Drag up or down with mouse to reorder">⋮⋮</td>
+        <td class="stage-row-num" style="text-align:center;color:#8a7565;font-size:12px">${i + 1}</td>
         <td><input type="text" class="edit-stage" value="${escapeHtml(r.stage)}" /></td>
         <td><input type="text" class="edit-todo" value="${escapeHtml(r.todo)}" /></td>
         <td>
@@ -3865,6 +4323,7 @@ function renderStageManageTable() {
   });
   tbody.querySelectorAll(".row-save").forEach(b => b.addEventListener("click", () => saveRow(b.dataset.id)));
   tbody.querySelectorAll(".row-delete").forEach(b => b.addEventListener("click", () => deleteStage(b.dataset.id)));
+  attachStageDragAndDropHandlers();
 }
 
 async function saveRow(id) {
@@ -3911,9 +4370,10 @@ document.getElementById("addStageBtn").addEventListener("click", async () => {
 document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
   const rows = document.querySelectorAll("#stageManageTable tbody tr[data-id]");
   const updates = [];
-  rows.forEach(tr => {
+  rows.forEach((tr, idx) => {
     updates.push({
       id: tr.dataset.id,
+      sort_order: idx + 1,
       stage: tr.querySelector(".edit-stage").value.trim(),
       todo: tr.querySelector(".edit-todo").value.trim(),
       grp: tr.querySelector(".edit-group").value,
@@ -3927,13 +4387,14 @@ document.getElementById("saveAllStagesBtn").addEventListener("click", async () =
   let failed = 0;
   for (const u of updates) {
     const { error } = await supabaseClient.from("stage_map").update({
+      sort_order: u.sort_order,
       stage: u.stage, todo: u.todo, grp: u.grp,
       wa_template: u.wa, email_template: u.email
     }).eq("id", u.id);
     if (error) failed++;
   }
   if (failed > 0) toast(`${failed} row(s) failed to save`, "error");
-  else toast("All changes saved", "success");
+  else toast("All changes & stage order saved", "success");
   await loadStageMap();
 });
 </script>
