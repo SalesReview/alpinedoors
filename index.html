@@ -1543,33 +1543,58 @@ function sanitizeColumnKey(rawKey, fallbackLabel = "") {
   return /^[0-9]/.test(base) ? "c_" + base : base;
 }
 
-function rebuildClientColumnsList() {
+function getNormalizedCustomColumns() {
   const baseKeys = new Set(BASE_CLIENT_COLUMNS.map(c => c.key));
-  const customs = (customColumnsMeta || [])
-    .filter(col => col && col.col_key && !baseKeys.has(col.col_key))
-    .map(col => ({
-      key: col.col_key,
-      label: col.col_label || col.col_key,
-      type: col.col_type || "text",
-      isCustom: true
-    }));
+  const seen = new Set();
+  const list = [];
 
-  const insertIndex = Math.max(0, BASE_CLIENT_COLUMNS.length - 7);
+  (customColumnsMeta || []).forEach(col => {
+    const key = sanitizeColumnKey(col?.col_key || col?.key || "");
+    if (!key || baseKeys.has(key) || seen.has(key)) return;
+    seen.add(key);
+    list.push({
+      col_key: key,
+      col_label: String(col?.col_label || col?.label || key).trim() || key,
+      col_type: String(col?.col_type || col?.type || "text").trim() || "text"
+    });
+  });
+
+  return list;
+}
+
+function rebuildClientColumnsList() {
+  const normalizedCustoms = getNormalizedCustomColumns();
+  customColumnsMeta = normalizedCustoms;
+
+  const customs = normalizedCustoms.map(col => ({
+    key: col.col_key,
+    label: col.col_label,
+    type: col.col_type,
+    isCustom: true
+  }));
+
+  // Place dynamic custom columns right before 'bottom_rate' without altering any base column indices
+  const rateIdx = BASE_CLIENT_COLUMNS.findIndex(c => c.key === "bottom_rate");
+  const splitIdx = rateIdx >= 0 ? rateIdx : Math.max(0, BASE_CLIENT_COLUMNS.length - 7);
+
   ALL_CLIENT_COLUMNS = [
-    ...BASE_CLIENT_COLUMNS.slice(0, insertIndex),
+    ...BASE_CLIENT_COLUMNS.slice(0, splitIdx),
     ...customs,
-    ...BASE_CLIENT_COLUMNS.slice(insertIndex)
+    ...BASE_CLIENT_COLUMNS.slice(splitIdx)
   ];
 
+  const rateTh = theadRow.querySelector('th[data-col="bottom_rate"]');
   const actionsTh = theadRow.querySelector('th[data-col="actions"]');
+  const anchorTh = rateTh || actionsTh;
+
   theadRow.querySelectorAll("th.custom-dynamic-th").forEach(th => th.remove());
   customs.forEach(col => {
     const th = document.createElement("th");
     th.className = "custom-dynamic-th";
     th.setAttribute("data-col", col.key);
     th.innerHTML = `<div class="th-inner">${escapeHtml(col.label)} <button type="button" class="filter-btn" data-col="${escapeHtml(col.key)}">▾</button></div>`;
-    if (actionsTh) {
-      theadRow.insertBefore(th, actionsTh);
+    if (anchorTh && anchorTh.parentNode === theadRow) {
+      theadRow.insertBefore(th, anchorTh);
     } else {
       theadRow.appendChild(th);
     }
@@ -1754,9 +1779,9 @@ function applyColumnVisibilityToTable() {
   const allKeys = ALL_CLIENT_COLUMNS.map(c => c.key);
   allKeys.forEach(colKey => {
     const show = isColumnVisibleForCurrentUser(colKey);
-    const th = theadRow.querySelector(`th[data-col="${colKey}"]`);
+    const th = theadRow.querySelector(`th[data-col="${CSS.escape(colKey)}"]`);
     if (th) th.style.display = show ? "" : "none";
-    document.querySelectorAll(`#clientsTable tbody td[data-col="${colKey}"]`).forEach(td => {
+    document.querySelectorAll(`#clientsTable tbody td[data-col="${CSS.escape(colKey)}"]`).forEach(td => {
       td.style.display = show ? "" : "none";
     });
   });
@@ -2340,7 +2365,7 @@ if (newColLabelInput && newColKeyInput) {
 }
 
 async function grantNewColumnToExistingOwners(colKey) {
-  const cleanKey = String(colKey || "").trim();
+  const cleanKey = sanitizeColumnKey(colKey);
   if (!cleanKey) return;
 
   let changedAny = false;
@@ -2407,22 +2432,27 @@ if (addDynamicColBtn) {
       return;
     }
 
-    const createdKey = data?.col_key || key;
-    const createdLabel = data?.col_label || label;
+    const createdKey = sanitizeColumnKey(data?.col_key || key);
+    const createdLabel = String(data?.col_label || label).trim() || createdKey;
+    const createdType = String(data?.col_type || colType).trim() || "text";
 
-    if (!customColumnsMeta.some(c => c.col_key === createdKey)) {
-      customColumnsMeta.push({
-        col_key: createdKey,
-        col_label: createdLabel,
-        col_type: data?.col_type || colType
-      });
-      rebuildClientColumnsList();
+    const existingIdx = customColumnsMeta.findIndex(c => sanitizeColumnKey(c.col_key) === createdKey);
+    if (existingIdx >= 0) {
+      customColumnsMeta[existingIdx] = { col_key: createdKey, col_label: createdLabel, col_type: createdType };
+    } else {
+      customColumnsMeta.push({ col_key: createdKey, col_label: createdLabel, col_type: createdType });
     }
+    rebuildClientColumnsList();
 
     await grantNewColumnToExistingOwners(createdKey);
     await loadCustomClientColumns();
     renderColumnPermissionsTab();
     await refreshAll();
+    if (newColLabelInput) newColLabelInput.value = "";
+    if (newColKeyInput) {
+      newColKeyInput.value = "";
+      delete newColKeyInput.dataset.manual;
+    }
     toast(`Column "${createdLabel}" added and shown in UI ✓`, "success");
   });
 }
@@ -2792,7 +2822,8 @@ function getCellValueForFilter(c, col) {
   }
   if (col === "remark_log") return formatRemarkLogSummary(c) || "(empty)";
   if (!canViewRestrictedColumn(c, col)) return "—";
-  return c[col] || "(empty)";
+  const v = c[col];
+  return (v === null || v === undefined || v === "") ? "(empty)" : String(v);
 }
 
 function getBaseAccessibleClients() {
@@ -3508,8 +3539,8 @@ function renderClients(allClients) {
     const woodenFlooringVal = c.wooden_flooring || "";
 
     const customCellsHtml = customColumnsMeta.map(col => {
-      const cVal = c[col.col_key] ?? "";
-      return `<td data-col="${escapeHtml(col.key || col.col_key)}" title="${escapeHtml(cVal)}">${escapeHtml(cVal)}</td>`;
+      const cVal = getVisibleColumnValue(c, col.col_key, "");
+      return `<td data-col="${escapeHtml(col.col_key)}" title="${escapeHtml(cVal)}">${formatPlainTextCell(cVal)}</td>`;
     }).join("");
 
     const hasEmail = Boolean((emailVal && emailVal !== "—") ? String(emailVal).trim() : "");
@@ -3895,7 +3926,7 @@ exportExcelBtn.addEventListener("click", () => {
   const rows = filtered.map(c => {
     const customColsObj = {};
     customColumnsMeta.forEach(col => {
-      customColsObj[col.col_label] = c[col.col_key] ?? "";
+      customColsObj[col.col_label] = getVisibleColumnValue(c, col.col_key, "");
     });
     return {
       "Date Added": fmtDate(c.created_at),
