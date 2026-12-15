@@ -437,7 +437,7 @@ body.print-blocked { display: none !important; }
   background: #8c6a4a;
 }
 
-/* Inline Editable Cells (Stage, To-Do, Remark, Bottom Rate, Fees Accepted, General Columns) */
+/* Inline Editable Cells (Stage, Follow-up Date, Remark) & Rate Cells */
 .remark-cell, .rate-cell, .inline-edit-cell { overflow: visible !important; max-width: none !important; }
 .remark-cell { min-width: 210px; }
 .remark-inline-wrap { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; }
@@ -1147,6 +1147,9 @@ const PER_LOGIN_OVERRIDABLE_FIELDS = new Set([
   "notes"
 ]);
 
+/* Only Stage, Follow-up Date, and Remark are allowed for inline editing across all logins */
+const ALLOWED_INLINE_EDIT_FIELDS = new Set(["done_stage", "followup_date"]);
+
 let ALL_CLIENT_COLUMNS = BASE_CLIENT_COLUMNS.slice();
 let customColumnsMeta = [];
 
@@ -1544,7 +1547,6 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
     overrides: existingOverrides
   });
 
-  // Also attempt persisting to Supabase if jsonb columns exist, without failing if columns aren't added yet
   const dbApprovals = parseJsonObjectSafe(baseClient.user_approvals);
   if (nextApproved) {
     dbApprovals[email] = {
@@ -1569,7 +1571,6 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
     updated_at: new Date().toISOString()
   };
 
-  // Only update top-level columns when admin edits base lead or when updating top-level fields
   if (isAdminUser() && !patchObj._isolateToLogin) {
     Object.keys(patchObj).forEach(k => {
       if (k !== "_isolateToLogin") payloadToTry[k] = patchObj[k];
@@ -1582,7 +1583,6 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
     .eq("id", clientId);
 
   if (error) {
-    // Fallback if user_approvals / user_overrides columns haven't been added on public.clients
     const fallbackPayload = { updated_at: new Date().toISOString() };
     if (isAdminUser() && !patchObj._isolateToLogin) {
       Object.keys(patchObj).forEach(k => {
@@ -3267,11 +3267,14 @@ window.addEventListener("scroll", () => {
   if (openFilterCol) closeAllFilterPopups();
 }, true);
 
-/* ============ INLINE PER-LOGIN EDITING FOR STAGE, TO-DO, COLUMNS & REMARK ============ */
+/* ============ INLINE PER-LOGIN EDITING: ONLY STAGE, FOLLOW-UP DATE & REMARK ============ */
 function renderEditableFieldCell(c, colKey, displayHtml, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const eff = getEffectiveClientForLogin(c, targetEmail);
-  const isEditing = editingFieldCell
+  const canInlineEdit = ALLOWED_INLINE_EDIT_FIELDS.has(colKey);
+
+  const isEditing = canInlineEdit
+    && editingFieldCell
     && String(editingFieldCell.clientId) === String(c.id)
     && editingFieldCell.colKey === colKey
     && String(editingFieldCell.loginContext || "") === targetEmail;
@@ -3301,6 +3304,10 @@ function renderEditableFieldCell(c, colKey, displayHtml, loginCtx = null) {
     `;
   }
 
+  if (!canInlineEdit) {
+    return `<span class="inline-field-val">${displayHtml}</span>`;
+  }
+
   return `
     <div class="inline-field-wrap">
       <span class="inline-field-val">${displayHtml}</span>
@@ -3310,6 +3317,7 @@ function renderEditableFieldCell(c, colKey, displayHtml, loginCtx = null) {
 }
 
 function startInlineFieldEdit(id, colKey, loginCtx = null) {
+  if (!ALLOWED_INLINE_EDIT_FIELDS.has(colKey)) return;
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   editingFieldCell = { clientId: String(id), colKey, loginContext: targetEmail };
   renderClients(currentClients);
@@ -3327,6 +3335,7 @@ function cancelInlineFieldEdit() {
 }
 
 async function saveInlineFieldEdit(id, colKey, loginCtx = null) {
+  if (!ALLOWED_INLINE_EDIT_FIELDS.has(colKey)) return;
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
@@ -3451,7 +3460,7 @@ async function saveInlineRemarkEdit(id, loginCtx = null) {
   await refreshAll();
 }
 
-/* ============ INLINE BOTTOM RATE & FEES ACCEPTED ============ */
+/* ============ INLINE BOTTOM RATE & FEES ACCEPTED (UNCHANGED) ============ */
 function renderBottomRateCell(c, admin, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const eff = getEffectiveClientForLogin(c, targetEmail);
@@ -3844,8 +3853,7 @@ function buildClientRowHtml(c, loginCtx, admin) {
 
   const customCellsHtml = customColumnsMeta.map(col => {
     const cVal = getVisibleColumnValue(c, col.col_key, "", viewerEmail);
-    const rendered = renderEditableFieldCell(c, col.col_key, formatPlainTextCell(cVal), viewerEmail);
-    return `<td data-col="${escapeHtml(col.col_key)}" class="inline-edit-cell" title="${escapeHtml(cVal)}">${rendered}</td>`;
+    return `<td data-col="${escapeHtml(col.col_key)}" title="${escapeHtml(cVal)}">${formatPlainTextCell(cVal)}</td>`;
   }).join("");
 
   const hasEmail = Boolean((emailVal && emailVal !== "—") ? String(emailVal).trim() : "");
@@ -3867,27 +3875,27 @@ function buildClientRowHtml(c, loginCtx, admin) {
       </td>
       <td data-col="created_at">${fmtDate(eff.created_at)}</td>
       <td data-col="done_stage" class="inline-edit-cell">${renderEditableFieldCell(c, "done_stage", escapeHtml(stage), viewerEmail)}</td>
-      <td data-col="todo_stage" class="inline-edit-cell">${renderEditableFieldCell(c, "todo_stage", escapeHtml(todo), viewerEmail)}</td>
+      <td data-col="todo_stage">${escapeHtml(todo)}</td>
       <td data-col="followup_date" class="inline-edit-cell ${overdue ? "overdue" : ""}">${renderEditableFieldCell(c, "followup_date", fmtDate(eff.followup_date), viewerEmail)}</td>
-      <td data-col="company" class="inline-edit-cell" title="${escapeHtml(eff.company || "")}">${renderEditableFieldCell(c, "company", escapeHtml(eff.company || ""), viewerEmail)}</td>
-      <td data-col="contact" class="inline-edit-cell" title="${escapeHtml(contactVal)}">${renderEditableFieldCell(c, "contact", formatPlainTextCell(contactVal), viewerEmail)}</td>
-      <td data-col="phone" class="inline-edit-cell">${renderEditableFieldCell(c, "phone", formatPlainTextCell(phoneVal), viewerEmail)}</td>
-      <td data-col="email" class="inline-edit-cell" title="${escapeHtml(emailVal)}">${renderEditableFieldCell(c, "email", formatPlainTextCell(emailVal), viewerEmail)}</td>
-      <td data-col="client_name" class="inline-edit-cell" title="${escapeHtml(eff.client_name || "")}">${renderEditableFieldCell(c, "client_name", escapeHtml(eff.client_name || ""), viewerEmail)}</td>
-      <td data-col="client_location" class="inline-edit-cell" title="${escapeHtml(clientLocVal)}">${renderEditableFieldCell(c, "client_location", formatMapLocationCell(clientLocVal), viewerEmail)}</td>
-      <td data-col="client_address" class="inline-edit-cell" title="${escapeHtml(clientAddrVal)}">${renderEditableFieldCell(c, "client_address", formatPlainTextCell(clientAddrVal), viewerEmail)}</td>
-      <td data-col="project_id" class="inline-edit-cell">${renderEditableFieldCell(c, "project_id", formatPlainTextCell(projectIdVal), viewerEmail)}</td>
-      <td data-col="project_name" class="inline-edit-cell" title="${escapeHtml(projectNameVal)}">${renderEditableFieldCell(c, "project_name", escapeHtml(projectNameVal), viewerEmail)}</td>
-      <td data-col="project_location" class="inline-edit-cell" title="${escapeHtml(projectLocVal)}">${renderEditableFieldCell(c, "project_location", formatMapLocationCell(projectLocVal), viewerEmail)}</td>
-      <td data-col="project_address" class="inline-edit-cell" title="${escapeHtml(projectAddrVal)}">${renderEditableFieldCell(c, "project_address", formatPlainTextCell(projectAddrVal), viewerEmail)}</td>
-      <td data-col="builder_name" class="inline-edit-cell" title="${escapeHtml(builderVal)}">${renderEditableFieldCell(c, "builder_name", formatPlainTextCell(builderVal), viewerEmail)}</td>
-      <td data-col="architect" class="inline-edit-cell" title="${escapeHtml(architectVal)}">${renderEditableFieldCell(c, "architect", formatPlainTextCell(architectVal), viewerEmail)}</td>
-      <td data-col="other_contact" class="inline-edit-cell" title="${escapeHtml(otherContactVal)}">${renderEditableFieldCell(c, "other_contact", formatPlainTextCell(otherContactVal), viewerEmail)}</td>
-      <td data-col="ad_door" class="inline-edit-cell" title="${escapeHtml(adDoorVal)}">${renderEditableFieldCell(c, "ad_door", escapeHtml(adDoorVal), viewerEmail)}</td>
-      <td data-col="lifts" class="inline-edit-cell" title="${escapeHtml(liftsVal)}">${renderEditableFieldCell(c, "lifts", escapeHtml(liftsVal), viewerEmail)}</td>
-      <td data-col="generators" class="inline-edit-cell" title="${escapeHtml(generatorsVal)}">${renderEditableFieldCell(c, "generators", escapeHtml(generatorsVal), viewerEmail)}</td>
-      <td data-col="tiles" class="inline-edit-cell" title="${escapeHtml(tilesVal)}">${renderEditableFieldCell(c, "tiles", escapeHtml(tilesVal), viewerEmail)}</td>
-      <td data-col="wooden_flooring" class="inline-edit-cell" title="${escapeHtml(woodenFlooringVal)}">${renderEditableFieldCell(c, "wooden_flooring", escapeHtml(woodenFlooringVal), viewerEmail)}</td>
+      <td data-col="company" title="${escapeHtml(eff.company || "")}">${escapeHtml(eff.company || "")}</td>
+      <td data-col="contact" title="${escapeHtml(contactVal)}">${formatPlainTextCell(contactVal)}</td>
+      <td data-col="phone">${formatPlainTextCell(phoneVal)}</td>
+      <td data-col="email" title="${escapeHtml(emailVal)}">${formatPlainTextCell(emailVal)}</td>
+      <td data-col="client_name" title="${escapeHtml(eff.client_name || "")}">${escapeHtml(eff.client_name || "")}</td>
+      <td data-col="client_location" title="${escapeHtml(clientLocVal)}">${formatMapLocationCell(clientLocVal)}</td>
+      <td data-col="client_address" title="${escapeHtml(clientAddrVal)}">${formatPlainTextCell(clientAddrVal)}</td>
+      <td data-col="project_id">${formatPlainTextCell(projectIdVal)}</td>
+      <td data-col="project_name" title="${escapeHtml(projectNameVal)}">${escapeHtml(projectNameVal)}</td>
+      <td data-col="project_location" title="${escapeHtml(projectLocVal)}">${formatMapLocationCell(projectLocVal)}</td>
+      <td data-col="project_address" title="${escapeHtml(projectAddrVal)}">${formatPlainTextCell(projectAddrVal)}</td>
+      <td data-col="builder_name" title="${escapeHtml(builderVal)}">${formatPlainTextCell(builderVal)}</td>
+      <td data-col="architect" title="${escapeHtml(architectVal)}">${formatPlainTextCell(architectVal)}</td>
+      <td data-col="other_contact" title="${escapeHtml(otherContactVal)}">${formatPlainTextCell(otherContactVal)}</td>
+      <td data-col="ad_door" title="${escapeHtml(adDoorVal)}">${escapeHtml(adDoorVal)}</td>
+      <td data-col="lifts" title="${escapeHtml(liftsVal)}">${escapeHtml(liftsVal)}</td>
+      <td data-col="generators" title="${escapeHtml(generatorsVal)}">${escapeHtml(generatorsVal)}</td>
+      <td data-col="tiles" title="${escapeHtml(tilesVal)}">${escapeHtml(tilesVal)}</td>
+      <td data-col="wooden_flooring" title="${escapeHtml(woodenFlooringVal)}">${escapeHtml(woodenFlooringVal)}</td>
       ${customCellsHtml}
       <td data-col="bottom_rate" class="rate-cell">${renderBottomRateCell(c, admin, viewerEmail)}</td>
       <td data-col="fees_accepted" class="rate-cell">${renderFeesAcceptedCell(c, admin, viewerEmail)}</td>
@@ -4826,32 +4834,18 @@ function readStageRowPayload(tr, sortOrder) {
 }
 
 async function saveStageRow(id) {
-  const rows = [...document.querySelectorAll("#stageManageTable tbody tr[data-id]")];
-  const idx = rows.findIndex(r => r.dataset.id === id);
-  if (idx === -1) return;
-  const payload = readStageRowPayload(rows[idx], (idx + 1) * 10);
-  if (!payload.stage || !payload.todo) { toast("Stage and to-do required", "error"); return; }
+  const tbody = document.querySelector("#stageManageTable tbody");
+  const allRows = [...tbody.querySelectorAll("tr[data-id]")];
+  const idx = allRows.findIndex(r => r.dataset.id === id);
+  const tr = allRows[idx];
+  if (!tr) return;
+  const payload = readStageRowPayload(tr, (idx + 1) * 10);
+  if (!payload.stage || !payload.todo) { toast("Stage and To-Do cannot be empty", "error"); return; }
   const { error } = await supabaseClient.from("stage_map").update(payload).eq("id", id);
   if (error) { toast("Save failed: " + error.message, "error"); return; }
   toast("Stage saved", "success");
   await loadStageMap();
 }
-
-document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
-  const rows = [...document.querySelectorAll("#stageManageTable tbody tr[data-id]")];
-  for (let i = 0; i < rows.length; i++) {
-    const tr = rows[i];
-    const id = tr.dataset.id;
-    const payload = readStageRowPayload(tr, (i + 1) * 10);
-    if (!payload.stage || !payload.todo) {
-      toast(`Row ${i + 1}: stage and to-do required`, "error"); return;
-    }
-    const { error } = await supabaseClient.from("stage_map").update(payload).eq("id", id);
-    if (error) { toast("Save failed: " + error.message, "error"); return; }
-  }
-  toast("All changes saved ✓", "success");
-  await loadStageMap();
-});
 
 async function deleteStageRow(id) {
   if (!confirm("Delete this stage?")) return;
@@ -4860,6 +4854,24 @@ async function deleteStageRow(id) {
   toast("Stage deleted", "success");
   await loadStageMap();
 }
+
+document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
+  const rows = [...document.querySelectorAll("#stageManageTable tbody tr[data-id]")];
+  let failed = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const tr = rows[i];
+    const payload = readStageRowPayload(tr, (i + 1) * 10);
+    if (!payload.stage || !payload.todo) { failed++; continue; }
+    const { error } = await supabaseClient.from("stage_map").update(payload).eq("id", tr.dataset.id);
+    if (error) failed++;
+  }
+  if (failed > 0) {
+    toast(`${failed} row(s) had errors or empty fields`, "error");
+  } else {
+    toast("All stages, order & templates saved ✓", "success");
+  }
+  await loadStageMap();
+});
 </script>
 </body>
 </html>
