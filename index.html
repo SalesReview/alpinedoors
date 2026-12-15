@@ -316,7 +316,6 @@ body.print-blocked { display: none !important; }
 }
 .stage-tile-todo b { color: #6b4226; }
 
-/* Mouse Drag-and-Drop in Manage Stages */
 .drag-handle-cell {
   text-align: center;
   color: #6b4226;
@@ -355,7 +354,6 @@ body.print-blocked { display: none !important; }
 .clear-filters-btn:hover { background: #dfd1c2; }
 .result-count { font-size: 13px; color: #6b5d52; font-weight: 600; }
 
-/* Admin Separate Login Tables */
 #adminLoginTablesContainer { display: flex; flex-direction: column; gap: 24px; margin-top: 22px; }
 .login-table-section {
   background: #fff;
@@ -399,7 +397,6 @@ body.print-blocked { display: none !important; }
 .clients-data-table tr.no-response-row:hover { background: #cfd8dc; }
 .masked-val { color: #9c8e82; font-style: italic; }
 
-/* Fixed-height scrollable Remark Log cell */
 .clients-data-table td.remark-log-cell {
   white-space: normal !important;
   min-width: 240px;
@@ -437,7 +434,6 @@ body.print-blocked { display: none !important; }
   background: #8c6a4a;
 }
 
-/* Inline Editable Cells (Stage, Follow-up Date, Remark) & Rate Cells */
 .remark-cell, .rate-cell, .inline-edit-cell { overflow: visible !important; max-width: none !important; }
 .remark-cell { min-width: 210px; }
 .remark-inline-wrap { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; }
@@ -1147,8 +1143,16 @@ const PER_LOGIN_OVERRIDABLE_FIELDS = new Set([
   "notes"
 ]);
 
-/* Only Stage, Follow-up Date, and Remark are allowed for inline editing across all logins */
-const ALLOWED_INLINE_EDIT_FIELDS = new Set(["done_stage", "followup_date"]);
+/* Direct inline editable fields for non-admin logins: ONLY Stage, Follow-up Date, and Remark */
+const NON_ADMIN_DIRECT_EDIT_FIELDS = new Set(["done_stage", "followup_date", "remark"]);
+
+function canInlineEditField(colKey, loginCtx = null) {
+  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  if (isAdminUser() || isAdminEmail(targetEmail)) {
+    return colKey === "done_stage" || colKey === "followup_date" || colKey === "remark";
+  }
+  return NON_ADMIN_DIRECT_EDIT_FIELDS.has(colKey);
+}
 
 let ALL_CLIENT_COLUMNS = BASE_CLIENT_COLUMNS.slice();
 let customColumnsMeta = [];
@@ -2180,7 +2184,7 @@ function syncExportExcelState(rows) {
   }
 }
 
-/* ---- Bottom Rate & Fees Accepted Helpers ---- */
+/* ---- Bottom Rate & Fees Accepted Helpers (Rules Unchanged) ---- */
 function getRateEditsUsed(c) {
   return Math.max(0, parseInt(c.bottom_rate_edits_used, 10) || 0);
 }
@@ -3267,13 +3271,13 @@ window.addEventListener("scroll", () => {
   if (openFilterCol) closeAllFilterPopups();
 }, true);
 
-/* ============ INLINE PER-LOGIN EDITING: ONLY STAGE, FOLLOW-UP DATE & REMARK ============ */
+/* ============ INLINE EDITING: STAGE, FOLLOW-UP DATE & REMARK ============ */
 function renderEditableFieldCell(c, colKey, displayHtml, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const eff = getEffectiveClientForLogin(c, targetEmail);
-  const canInlineEdit = ALLOWED_INLINE_EDIT_FIELDS.has(colKey);
+  const allowed = canInlineEditField(colKey, targetEmail);
 
-  const isEditing = canInlineEdit
+  const isEditing = allowed
     && editingFieldCell
     && String(editingFieldCell.clientId) === String(c.id)
     && editingFieldCell.colKey === colKey
@@ -3304,7 +3308,7 @@ function renderEditableFieldCell(c, colKey, displayHtml, loginCtx = null) {
     `;
   }
 
-  if (!canInlineEdit) {
+  if (!allowed) {
     return `<span class="inline-field-val">${displayHtml}</span>`;
   }
 
@@ -3317,8 +3321,15 @@ function renderEditableFieldCell(c, colKey, displayHtml, loginCtx = null) {
 }
 
 function startInlineFieldEdit(id, colKey, loginCtx = null) {
-  if (!ALLOWED_INLINE_EDIT_FIELDS.has(colKey)) return;
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  if (!canInlineEditField(colKey, targetEmail)) {
+    toast("Only Stage, Follow-up Date, and Remark can be edited inline for non-admin logins.", "error");
+    return;
+  }
+  if (colKey === "remark") {
+    startInlineRemarkEdit(id, targetEmail);
+    return;
+  }
   editingFieldCell = { clientId: String(id), colKey, loginContext: targetEmail };
   renderClients(currentClients);
   const domKey = `${id}__${colKey}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
@@ -3335,10 +3346,13 @@ function cancelInlineFieldEdit() {
 }
 
 async function saveInlineFieldEdit(id, colKey, loginCtx = null) {
-  if (!ALLOWED_INLINE_EDIT_FIELDS.has(colKey)) return;
+  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  if (!canInlineEditField(colKey, targetEmail)) {
+    toast("Only Stage, Follow-up Date, and Remark can be edited inline for non-admin logins.", "error");
+    return;
+  }
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const domKey = `${id}__${colKey}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   const inp = document.getElementById(`fInp-${domKey}`);
   if (!inp) return;
@@ -3374,15 +3388,16 @@ async function saveInlineFieldEdit(id, colKey, loginCtx = null) {
   await refreshAll();
 }
 
-/* ============ INLINE REMARK: EDIT / SAVE / CANCEL (PER LOGIN) ============ */
+/* ============ INLINE REMARK: EDIT / SAVE / CANCEL ============ */
 function renderRemarkCell(c, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const eff = getEffectiveClientForLogin(c, targetEmail);
   const domKey = `${c.id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   const isEditing = editingRemarkRowId === domKey;
   const currentRemark = eff.remark || "";
+  const canEditRemark = canInlineEditField("remark", targetEmail);
 
-  if (isEditing) {
+  if (isEditing && canEditRemark) {
     return `
       <div class="remark-inline-wrap">
         <input type="text" class="remark-input" id="remarkInput-${escapeHtml(domKey)}" value="${escapeHtml(currentRemark)}" placeholder="Enter remark…" />
@@ -3390,6 +3405,10 @@ function renderRemarkCell(c, loginCtx = null) {
         <button type="button" class="remark-mini-btn remark-cancel-btn">✕</button>
       </div>
     `;
+  }
+
+  if (!canEditRemark) {
+    return `<span class="remark-val" title="${escapeHtml(currentRemark)}">${currentRemark ? escapeHtml(currentRemark) : `<span style="color:#999;">—</span>`}</span>`;
   }
 
   return `
@@ -3404,6 +3423,7 @@ function startInlineRemarkEdit(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  if (!canInlineEditField("remark", targetEmail)) return;
   const domKey = `${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   editingRemarkRowId = domKey;
   renderClients(currentClients);
@@ -3423,6 +3443,7 @@ async function saveInlineRemarkEdit(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  if (!canInlineEditField("remark", targetEmail)) return;
   const eff = getEffectiveClientForLogin(c, targetEmail);
   const domKey = `${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
 
@@ -3460,7 +3481,7 @@ async function saveInlineRemarkEdit(id, loginCtx = null) {
   await refreshAll();
 }
 
-/* ============ INLINE BOTTOM RATE & FEES ACCEPTED (UNCHANGED) ============ */
+/* ============ INLINE BOTTOM RATE & FEES ACCEPTED (EXISTING RULE UNCHANGED) ============ */
 function renderBottomRateCell(c, admin, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const eff = getEffectiveClientForLogin(c, targetEmail);
@@ -4097,7 +4118,7 @@ document.getElementById("clearFiltersBtn").addEventListener("click", () => {
   toast("Filters cleared", "info");
 });
 
-/* ============ APPROVE (ANY LOGIN CAN APPROVE; SHOWN ONLY FOR THAT LOGIN & IN ADMIN STATUS) ============ */
+/* ============ APPROVE ============ */
 async function approveClient(id, loginCtx = null) {
   const actorEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   if (!actorEmail) { toast("No user session", "error"); return; }
@@ -4810,40 +4831,31 @@ document.getElementById("addStageBtn").addEventListener("click", async () => {
   const todo = document.getElementById("newStageTodo").value.trim();
   const grp = document.getElementById("newStageGroup").value;
   if (!stage || !todo) { toast("Enter both stage and to-do", "error"); return; }
-  const maxOrder = stageMap.reduce((m, r) => Math.max(m, r.sort_order || 0), 0);
   const { error } = await supabaseClient.from("stage_map").insert([{
-    stage, todo, grp, sort_order: maxOrder + 10,
-    wa_template: FALLBACK_WA_TPL, email_template: FALLBACK_EMAIL_TPL
+    stage, todo, grp,
+    wa_template: FALLBACK_WA_TPL,
+    email_template: FALLBACK_EMAIL_TPL,
+    sort_order: stageMap.length + 1
   }]);
   if (error) { toast("Add failed: " + error.message, "error"); return; }
   document.getElementById("newStageName").value = "";
   document.getElementById("newStageTodo").value = "";
-  toast("Stage added", "success");
+  toast("Stage added ✓", "success");
   await loadStageMap();
 });
 
-function readStageRowPayload(tr, sortOrder) {
-  return {
-    stage: tr.querySelector(".st-name").value.trim(),
-    todo: tr.querySelector(".st-todo").value.trim(),
-    grp: tr.querySelector(".st-grp").value,
-    wa_template: tr.querySelector(".st-wa").value,
-    email_template: tr.querySelector(".st-email").value,
-    sort_order: sortOrder
-  };
-}
-
 async function saveStageRow(id) {
-  const tbody = document.querySelector("#stageManageTable tbody");
-  const allRows = [...tbody.querySelectorAll("tr[data-id]")];
-  const idx = allRows.findIndex(r => r.dataset.id === id);
-  const tr = allRows[idx];
-  if (!tr) return;
-  const payload = readStageRowPayload(tr, (idx + 1) * 10);
-  if (!payload.stage || !payload.todo) { toast("Stage and To-Do cannot be empty", "error"); return; }
-  const { error } = await supabaseClient.from("stage_map").update(payload).eq("id", id);
+  const tr = document.querySelector(`#stageManageTable tr[data-id="${id}"]`);
+  const stage = tr.querySelector(".st-name").value.trim();
+  const todo = tr.querySelector(".st-todo").value.trim();
+  const grp = tr.querySelector(".st-grp").value;
+  const wa_template = tr.querySelector(".st-wa").value;
+  const email_template = tr.querySelector(".st-email").value;
+  if (!stage || !todo) { toast("Stage and To-Do cannot be empty", "error"); return; }
+  const { error } = await supabaseClient.from("stage_map")
+    .update({ stage, todo, grp, wa_template, email_template }).eq("id", id);
   if (error) { toast("Save failed: " + error.message, "error"); return; }
-  toast("Stage saved", "success");
+  toast("Stage saved ✓", "success");
   await loadStageMap();
 }
 
@@ -4856,20 +4868,21 @@ async function deleteStageRow(id) {
 }
 
 document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
-  const rows = [...document.querySelectorAll("#stageManageTable tbody tr[data-id]")];
-  let failed = 0;
+  const rows = [...document.querySelectorAll("#stageManageTable tr[data-id]")];
   for (let i = 0; i < rows.length; i++) {
     const tr = rows[i];
-    const payload = readStageRowPayload(tr, (i + 1) * 10);
-    if (!payload.stage || !payload.todo) { failed++; continue; }
-    const { error } = await supabaseClient.from("stage_map").update(payload).eq("id", tr.dataset.id);
-    if (error) failed++;
+    const id = tr.dataset.id;
+    const stage = tr.querySelector(".st-name").value.trim();
+    const todo = tr.querySelector(".st-todo").value.trim();
+    const grp = tr.querySelector(".st-grp").value;
+    const wa_template = tr.querySelector(".st-wa").value;
+    const email_template = tr.querySelector(".st-email").value;
+    if (!stage || !todo) { toast(`Row ${i + 1}: Stage and To-Do required`, "error"); return; }
+    const { error } = await supabaseClient.from("stage_map")
+      .update({ stage, todo, grp, wa_template, email_template, sort_order: i + 1 }).eq("id", id);
+    if (error) { toast("Save failed: " + error.message, "error"); return; }
   }
-  if (failed > 0) {
-    toast(`${failed} row(s) had errors or empty fields`, "error");
-  } else {
-    toast("All stages, order & templates saved ✓", "success");
-  }
+  toast("All stages and messages saved ✓", "success");
   await loadStageMap();
 });
 </script>
