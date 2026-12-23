@@ -1953,7 +1953,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 </div>
 
 <div id="toastContainer"></div>
-
 <script>
 /* ============ UI DETERRENCE (RIGHT-CLICK, COPY, PRINT SCREEN, DEVTOOLS/VIEW-SOURCE KEYS) ============ */
 (function installUiRestrictions() {
@@ -2043,6 +2042,15 @@ const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_
 const ADMIN_EMAIL = "salesreviewmanagement@gmail.com";
 const AUTO_HIDE_DAYS = 14;
 const USER_STATE_STORAGE_KEY = "srm_doors_per_login_lead_state_v1";
+
+const ALWAYS_VISIBLE_BEFORE_APPROVAL_COLS = new Set([
+  "created_at",
+  "done_stage",
+  "todo_stage",
+  "followup_date",
+  "client_name",
+  "project_name"
+]);
 
 const BASE_CLIENT_COLUMNS = [
   { key: "created_at", label: "Date Added" },
@@ -3119,7 +3127,9 @@ function canViewRestrictedColumn(c, col, loginCtx = null) {
   const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   if (isAdminEmail(viewerEmail)) return true;
   if (!isColumnVisibleForCurrentUser(col, viewerEmail)) return false;
-  return true;
+  if (col === "bottom_rate" || col === "fees_accepted") return true;
+  if (ALWAYS_VISIBLE_BEFORE_APPROVAL_COLS.has(col)) return true;
+  return isApprovedForLogin(c, viewerEmail);
 }
 
 function getVisibleColumnValue(c, col, fallback = "", loginCtx = null) {
@@ -4102,15 +4112,20 @@ function getFilteredClients(loginCtx = null) {
     const q = globalSearchTerm.trim().toLowerCase();
     list = list.filter(c => {
       const eff = getEffectiveClientForLogin(c, viewerEmail);
-      const customVals = customColumnsMeta.map(col => eff[col.col_key]);
+      const customVals = customColumnsMeta.map(col => getVisibleColumnValue(c, col.col_key, "", viewerEmail));
       const fields = [
-        eff.company,
+        getVisibleColumnValue(c, "company", "", viewerEmail),
         getVisibleColumnValue(c, "contact", "", viewerEmail),
         getVisibleColumnValue(c, "phone", "", viewerEmail),
         getVisibleColumnValue(c, "email", "", viewerEmail),
-        eff.notes,
-        eff.remark, formatRemarkLogSummary(c, viewerEmail),
-        eff.ad_door, eff.lifts, eff.generators, eff.tiles, eff.wooden_flooring,
+        canViewRestrictedColumn(c, "notes", viewerEmail) ? eff.notes : "",
+        getVisibleColumnValue(c, "remark", "", viewerEmail),
+        canViewRestrictedColumn(c, "remark_log", viewerEmail) ? formatRemarkLogSummary(c, viewerEmail) : "",
+        getVisibleColumnValue(c, "ad_door", "", viewerEmail),
+        getVisibleColumnValue(c, "lifts", "", viewerEmail),
+        getVisibleColumnValue(c, "generators", "", viewerEmail),
+        getVisibleColumnValue(c, "tiles", "", viewerEmail),
+        getVisibleColumnValue(c, "wooden_flooring", "", viewerEmail),
         ...customVals,
         eff.bottom_rate,
         eff.fees_accepted,
@@ -4357,6 +4372,9 @@ async function saveInlineFieldEdit(id, colKey, loginCtx = null) {
 function renderRemarkCell(c, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const eff = getEffectiveClientForLogin(c, targetEmail);
+  if (!canViewRestrictedColumn(c, "remark", targetEmail)) {
+    return `<span class="masked-val">—</span>`;
+  }
   const domKey = `${c.id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   const isEditing = editingRemarkRowId === domKey;
   const currentRemark = eff.remark || "";
@@ -4770,7 +4788,11 @@ bulkAssignBtn.addEventListener("click", () => {
 
 /* ============ CLIENTS TABLE RENDER (PER LOGIN + ADMIN SEPARATE TABLES PER LOGIN) ============ */
 function renderRemarkLogHtml(c, loginCtx = null) {
-  const eff = getEffectiveClientForLogin(c, loginCtx);
+  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  if (!canViewRestrictedColumn(c, "remark_log", targetEmail)) {
+    return `<span class="masked-val">—</span>`;
+  }
+  const eff = getEffectiveClientForLogin(c, targetEmail);
   const logs = parseRemarkLog(eff.remark_log);
   if (logs.length === 0) {
     return `<span style="color:#999;">—</span>`;
@@ -4818,24 +4840,25 @@ function buildClientRowHtml(c, loginCtx, admin) {
   const ownersStr = formatOwnersDisplay(c);
   const isChecked = selectedLeadIds.has(String(c.id)) ? "checked" : "";
 
+  const companyVal = getVisibleColumnValue(c, "company", "", viewerEmail);
   const contactVal = getVisibleColumnValue(c, "contact", "", viewerEmail);
   const phoneVal = getVisibleColumnValue(c, "phone", "", viewerEmail);
   const emailVal = getVisibleColumnValue(c, "email", "", viewerEmail);
   const clientLocVal = getVisibleColumnValue(c, "client_location", "", viewerEmail);
   const clientAddrVal = getVisibleColumnValue(c, "client_address", "", viewerEmail);
   const projectIdVal = getVisibleColumnValue(c, "project_id", "", viewerEmail);
-  const projectNameVal = eff.project_name || "";
+  const projectNameVal = getVisibleColumnValue(c, "project_name", "", viewerEmail);
   const projectLocVal = getVisibleColumnValue(c, "project_location", "", viewerEmail);
   const projectAddrVal = getVisibleColumnValue(c, "project_address", "", viewerEmail);
   const builderVal = getVisibleColumnValue(c, "builder_name", "", viewerEmail);
   const architectVal = getVisibleColumnValue(c, "architect", "", viewerEmail);
   const otherContactVal = getVisibleColumnValue(c, "other_contact", "", viewerEmail);
 
-  const adDoorVal = eff.ad_door || "";
-  const liftsVal = eff.lifts || "";
-  const generatorsVal = eff.generators || "";
-  const tilesVal = eff.tiles || "";
-  const woodenFlooringVal = eff.wooden_flooring || "";
+  const adDoorVal = getVisibleColumnValue(c, "ad_door", "", viewerEmail);
+  const liftsVal = getVisibleColumnValue(c, "lifts", "", viewerEmail);
+  const generatorsVal = getVisibleColumnValue(c, "generators", "", viewerEmail);
+  const tilesVal = getVisibleColumnValue(c, "tiles", "", viewerEmail);
+  const woodenFlooringVal = getVisibleColumnValue(c, "wooden_flooring", "", viewerEmail);
 
   const customCellsHtml = customColumnsMeta.map(col => {
     const cVal = getVisibleColumnValue(c, col.col_key, "", viewerEmail);
@@ -4863,7 +4886,7 @@ function buildClientRowHtml(c, loginCtx, admin) {
       <td data-col="done_stage" class="inline-edit-cell">${renderEditableFieldCell(c, "done_stage", escapeHtml(stage), viewerEmail)}</td>
       <td data-col="todo_stage">${escapeHtml(todo)}</td>
       <td data-col="followup_date" class="inline-edit-cell ${overdue ? "overdue" : ""}">${renderEditableFieldCell(c, "followup_date", fmtDate(eff.followup_date), viewerEmail)}</td>
-      <td data-col="company" title="${escapeHtml(eff.company || "")}">${escapeHtml(eff.company || "")}</td>
+      <td data-col="company" title="${escapeHtml(companyVal)}">${formatPlainTextCell(companyVal)}</td>
       <td data-col="contact" title="${escapeHtml(contactVal)}">${formatPlainTextCell(contactVal)}</td>
       <td data-col="phone">${formatPlainTextCell(phoneVal)}</td>
       <td data-col="email" title="${escapeHtml(emailVal)}">${formatPlainTextCell(emailVal)}</td>
@@ -4871,17 +4894,17 @@ function buildClientRowHtml(c, loginCtx, admin) {
       <td data-col="client_location" title="${escapeHtml(clientLocVal)}">${formatMapLocationCell(clientLocVal)}</td>
       <td data-col="client_address" title="${escapeHtml(clientAddrVal)}">${formatPlainTextCell(clientAddrVal)}</td>
       <td data-col="project_id">${formatPlainTextCell(projectIdVal)}</td>
-      <td data-col="project_name" title="${escapeHtml(projectNameVal)}">${escapeHtml(projectNameVal)}</td>
+      <td data-col="project_name" title="${escapeHtml(projectNameVal)}">${formatPlainTextCell(projectNameVal)}</td>
       <td data-col="project_location" title="${escapeHtml(projectLocVal)}">${formatMapLocationCell(projectLocVal)}</td>
       <td data-col="project_address" title="${escapeHtml(projectAddrVal)}">${formatPlainTextCell(projectAddrVal)}</td>
       <td data-col="builder_name" title="${escapeHtml(builderVal)}">${formatPlainTextCell(builderVal)}</td>
       <td data-col="architect" title="${escapeHtml(architectVal)}">${formatPlainTextCell(architectVal)}</td>
       <td data-col="other_contact" title="${escapeHtml(otherContactVal)}">${formatPlainTextCell(otherContactVal)}</td>
-      <td data-col="ad_door" title="${escapeHtml(adDoorVal)}">${escapeHtml(adDoorVal)}</td>
-      <td data-col="lifts" title="${escapeHtml(liftsVal)}">${escapeHtml(liftsVal)}</td>
-      <td data-col="generators" title="${escapeHtml(generatorsVal)}">${escapeHtml(generatorsVal)}</td>
-      <td data-col="tiles" title="${escapeHtml(tilesVal)}">${escapeHtml(tilesVal)}</td>
-      <td data-col="wooden_flooring" title="${escapeHtml(woodenFlooringVal)}">${escapeHtml(woodenFlooringVal)}</td>
+      <td data-col="ad_door" title="${escapeHtml(adDoorVal)}">${formatPlainTextCell(adDoorVal)}</td>
+      <td data-col="lifts" title="${escapeHtml(liftsVal)}">${formatPlainTextCell(liftsVal)}</td>
+      <td data-col="generators" title="${escapeHtml(generatorsVal)}">${formatPlainTextCell(generatorsVal)}</td>
+      <td data-col="tiles" title="${escapeHtml(tilesVal)}">${formatPlainTextCell(tilesVal)}</td>
+      <td data-col="wooden_flooring" title="${escapeHtml(woodenFlooringVal)}">${formatPlainTextCell(woodenFlooringVal)}</td>
       ${customCellsHtml}
       <td data-col="bottom_rate" class="rate-cell">${renderBottomRateCell(c, admin, viewerEmail)}</td>
       <td data-col="fees_accepted" class="rate-cell">${renderFeesAcceptedCell(c, admin, viewerEmail)}</td>
@@ -5338,7 +5361,7 @@ exportExcelBtn.addEventListener("click", () => {
       "Stage": eff.done_stage || "",
       "To-Do": eff.todo_stage || todoForStage(eff.done_stage) || "",
       "Follow-up Date": fmtDate(eff.followup_date),
-      "Company/Project": eff.company || "",
+      "Company/Project": getVisibleColumnValue(c, "company", "", viewerEmail),
       "Contact Person": getVisibleColumnValue(c, "contact", "", viewerEmail),
       "Phone": getVisibleColumnValue(c, "phone", "", viewerEmail),
       "Email": getVisibleColumnValue(c, "email", "", viewerEmail),
@@ -5352,17 +5375,17 @@ exportExcelBtn.addEventListener("click", () => {
       "Builder Name": getVisibleColumnValue(c, "builder_name", "", viewerEmail),
       "Architect": getVisibleColumnValue(c, "architect", "", viewerEmail),
       "Other Contact": getVisibleColumnValue(c, "other_contact", "", viewerEmail),
-      "AD Door": eff.ad_door || "",
-      "Lifts": eff.lifts || "",
-      "Generators": eff.generators || "",
-      "Tiles": eff.tiles || "",
-      "Wooden Flooring": eff.wooden_flooring || "",
+      "AD Door": getVisibleColumnValue(c, "ad_door", "", viewerEmail),
+      "Lifts": getVisibleColumnValue(c, "lifts", "", viewerEmail),
+      "Generators": getVisibleColumnValue(c, "generators", "", viewerEmail),
+      "Tiles": getVisibleColumnValue(c, "tiles", "", viewerEmail),
+      "Wooden Flooring": getVisibleColumnValue(c, "wooden_flooring", "", viewerEmail),
       ...customColsObj,
       "Bottom Rate": eff.bottom_rate ?? "",
       "Fees Accepted": eff.fees_accepted ?? "",
-      "Remark": eff.remark || "",
-      "Remark Log": formatRemarkLogSummary(c, viewerEmail),
-      "Notes": eff.notes || "",
+      "Remark": getVisibleColumnValue(c, "remark", "", viewerEmail),
+      "Remark Log": canViewRestrictedColumn(c, "remark_log", viewerEmail) ? formatRemarkLogSummary(c, viewerEmail) : "—",
+      "Notes": canViewRestrictedColumn(c, "notes", viewerEmail) ? (eff.notes || "") : "—",
       "Owners": formatOwnersDisplay(c),
       "Status": getRowStatusLabel(c, viewerEmail),
       "Approved By": getApproversList(c).join(", ")
