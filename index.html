@@ -975,7 +975,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   white-space: nowrap;
 }
 
-.rate-inline-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.rate-inline-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .rate-val { font-weight: 700; color: #3a2a1e; min-width: 48px; }
 .rate-input {
   width: 96px;
@@ -1008,6 +1008,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   border-radius: 4px;
   font-size: 10.5px;
   font-weight: 700;
+  white-space: nowrap;
 }
 .rate-reassign-btn { background: var(--purple); color: #fff; }
 
@@ -2106,7 +2107,13 @@ const PER_LOGIN_OVERRIDABLE_FIELDS = new Set([
   "tiles",
   "wooden_flooring",
   "bottom_rate",
+  "bottom_rate_edits_used",
+  "bottom_rate_edit_allowance",
+  "bottom_rate_edit_requested",
   "fees_accepted",
+  "fees_accepted_edits_used",
+  "fees_accepted_edit_allowance",
+  "fees_accepted_edit_requested",
   "remark",
   "remark_log",
   "notes"
@@ -3155,48 +3162,82 @@ function syncExportExcelState(rows) {
   }
 }
 
-/* ---- Bottom Rate & Fees Accepted Helpers (Request Edit button after first edit) ---- */
-function getRateEditsUsed(c) {
-  return Math.max(0, parseInt(c.bottom_rate_edits_used, 10) || 0);
+/* ---- Per-Login Rate & Fees State Helpers (Rectified UI) ---- */
+function getPerLoginRateState(c, loginCtx = null) {
+  const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const eff = getEffectiveClientForLogin(c, email);
+  const local = getLocalLeadState(c.id, email) || {};
+  const localOv = local.overrides || {};
+
+  const editsUsed = Math.max(
+    0,
+    parseInt(eff.bottom_rate_edits_used, 10) || 0,
+    parseInt(localOv.bottom_rate_edits_used, 10) || 0
+  );
+  const allowance = Math.max(
+    1,
+    parseInt(eff.bottom_rate_edit_allowance ?? localOv.bottom_rate_edit_allowance ?? 1, 10) || 1
+  );
+  const editRequested = Boolean(
+    eff.bottom_rate_edit_requested || localOv.bottom_rate_edit_requested
+  );
+  const value = eff.bottom_rate !== undefined && eff.bottom_rate !== null && eff.bottom_rate !== ""
+    ? eff.bottom_rate
+    : localOv.bottom_rate;
+
+  return { editsUsed, allowance, editRequested, value };
 }
+
+function getPerLoginFeesState(c, loginCtx = null) {
+  const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const eff = getEffectiveClientForLogin(c, email);
+  const local = getLocalLeadState(c.id, email) || {};
+  const localOv = local.overrides || {};
+
+  const editsUsed = Math.max(
+    0,
+    parseInt(eff.fees_accepted_edits_used, 10) || 0,
+    parseInt(localOv.fees_accepted_edits_used, 10) || 0
+  );
+  const allowance = Math.max(
+    1,
+    parseInt(eff.fees_accepted_edit_allowance ?? localOv.fees_accepted_edit_allowance ?? 1, 10) || 1
+  );
+  const editRequested = Boolean(
+    eff.fees_accepted_edit_requested || localOv.fees_accepted_edit_requested
+  );
+  const value = eff.fees_accepted !== undefined && eff.fees_accepted !== null && eff.fees_accepted !== ""
+    ? eff.fees_accepted
+    : localOv.fees_accepted;
+
+  return { editsUsed, allowance, editRequested, value };
+}
+
+function getRateEditsUsed(c) { return Math.max(0, parseInt(c.bottom_rate_edits_used, 10) || 0); }
 function getRateEditAllowance(c) {
   const val = parseInt(c.bottom_rate_edit_allowance, 10);
   return Number.isNaN(val) ? 1 : Math.max(1, val);
 }
-function canUserEditBottomRate(c) {
-  return getRateEditsUsed(c) < getRateEditAllowance(c);
-}
-function isRateEditRequested(c) {
-  return Boolean(c.bottom_rate_edit_requested);
-}
+function canUserEditBottomRate(c) { return getRateEditsUsed(c) < getRateEditAllowance(c); }
+function isRateEditRequested(c) { return Boolean(c.bottom_rate_edit_requested); }
 function formatBottomRateDisplay(val) {
   if (val === null || val === undefined || val === "") return "—";
   const num = Number(val);
-  if (!Number.isNaN(num)) {
-    return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  }
+  if (!Number.isNaN(num)) return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
   return String(val);
 }
 
-function getFeesEditsUsed(c) {
-  return Math.max(0, parseInt(c.fees_accepted_edits_used, 10) || 0);
-}
+function getFeesEditsUsed(c) { return Math.max(0, parseInt(c.fees_accepted_edits_used, 10) || 0); }
 function getFeesEditAllowance(c) {
   const val = parseInt(c.fees_accepted_edit_allowance, 10);
   return Number.isNaN(val) ? 1 : Math.max(1, val);
 }
-function canUserEditFeesAccepted(c) {
-  return getFeesEditsUsed(c) < getFeesEditAllowance(c);
-}
-function isFeesEditRequested(c) {
-  return Boolean(c.fees_accepted_edit_requested);
-}
+function canUserEditFeesAccepted(c) { return getFeesEditsUsed(c) < getFeesEditAllowance(c); }
+function isFeesEditRequested(c) { return Boolean(c.fees_accepted_edit_requested); }
 function formatFeesAcceptedDisplay(val) {
   if (val === null || val === undefined || val === "") return "—";
   const num = Number(val);
-  if (!Number.isNaN(num)) {
-    return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  }
+  if (!Number.isNaN(num)) return num.toLocaleString("en-IN", { maximumFractionDigits: 2 });
   return String(val);
 }
 
@@ -4461,24 +4502,22 @@ async function saveInlineRemarkEdit(id, loginCtx = null) {
   await refreshAll();
 }
 
-/* ============ INLINE BOTTOM RATE & FEES ACCEPTED (REQUEST EDIT BUTTON AFTER FIRST EDIT) ============ */
+/* ============ INLINE BOTTOM RATE & FEES ACCEPTED (RECTIFIED REQUEST EDIT VISIBILITY) ============ */
 function renderBottomRateCell(c, admin, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
-  const eff = getEffectiveClientForLogin(c, targetEmail);
   if (!canViewRestrictedColumn(c, "bottom_rate", targetEmail)) {
     return `<span class="masked-val">—</span>`;
   }
   const domKey = `${c.id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
-  const isEditing = editingRateRowId === domKey;
-  const editsUsed = getRateEditsUsed(eff);
-  const canEdit = canUserEditBottomRate(eff);
-  const editRequested = isRateEditRequested(eff);
-  const formattedVal = formatBottomRateDisplay(eff.bottom_rate);
+  const { editsUsed, allowance, editRequested, value } = getPerLoginRateState(c, targetEmail);
+  const canEdit = editsUsed < allowance;
+  const isEditing = editingRateRowId === domKey && canEdit;
+  const formattedVal = formatBottomRateDisplay(value);
 
-  if (isEditing && canEdit) {
+  if (isEditing) {
     return `
       <div class="rate-inline-wrap">
-        <input type="number" step="0.01" min="0" class="rate-input" id="rateInput-${escapeHtml(domKey)}" value="${escapeHtml(eff.bottom_rate ?? "")}" placeholder="Rate" />
+        <input type="number" step="0.01" min="0" class="rate-input" id="rateInput-${escapeHtml(domKey)}" value="${escapeHtml(value ?? "")}" placeholder="Rate" />
         <button type="button" class="rate-mini-btn rate-save-btn" data-id="${c.id}" data-ctx="${escapeHtml(targetEmail)}">✔ Save</button>
         <button type="button" class="rate-mini-btn rate-cancel-btn">✕</button>
       </div>
@@ -4490,20 +4529,17 @@ function renderBottomRateCell(c, admin, loginCtx = null) {
     controls += `<button type="button" class="rate-mini-btn rate-edit-btn" data-id="${c.id}" data-ctx="${escapeHtml(targetEmail)}" title="Edit bottom rate">✏ Edit Rate</button>`;
   }
   if (editsUsed >= 1 || !canEdit) {
-    if (editRequested) {
-      controls += `<span class="rate-req-pending" title="Waiting for admin to reassign edit">⏳ Edit Requested</span>`;
-    } else {
-      controls += `<button type="button" class="rate-mini-btn rate-req-btn" data-id="${c.id}" data-ctx="${escapeHtml(targetEmail)}" title="Request admin to reassign 1 edit">📩 Request Edit</button>`;
-    }
+    controls += editRequested
+      ? `<span class="rate-req-pending" title="Waiting for admin to reassign edit">⏳ Edit Requested</span>`
+      : `<button type="button" class="rate-mini-btn rate-req-btn" data-id="${c.id}" data-ctx="${escapeHtml(targetEmail)}" title="Request admin to reassign 1 edit">📩 Request Edit</button>`;
   }
-
   if (admin && !canEdit) {
     controls += `<button type="button" class="rate-mini-btn rate-reassign-btn" data-id="${c.id}" data-ctx="${escapeHtml(targetEmail)}" title="Grant user 1 more edit">🔄 Reassign Edit</button>`;
   }
 
   return `
     <div class="rate-inline-wrap">
-      <span class="rate-val" title="Edits used: ${editsUsed} / ${getRateEditAllowance(eff)}">${escapeHtml(formattedVal)}</span>
+      <span class="rate-val" title="Edits used: ${editsUsed} / ${allowance}">${escapeHtml(formattedVal)}</span>
       ${controls}
     </div>
   `;
@@ -4513,8 +4549,8 @@ function startInlineRateEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
-  const eff = getEffectiveClientForLogin(c, targetEmail);
-  if (!canUserEditBottomRate(eff)) {
+  const { editsUsed, allowance } = getPerLoginRateState(c, targetEmail);
+  if (editsUsed >= allowance) {
     toast("Edit limit reached for this row. Use 'Request Edit' for admin reassign.", "error");
     return;
   }
@@ -4534,6 +4570,7 @@ async function saveInlineRateEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
+  const { editsUsed } = getPerLoginRateState(c, targetEmail);
   const eff = getEffectiveClientForLogin(c, targetEmail);
   const domKey = `${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   const inp = document.getElementById(`rateInput-${domKey}`);
@@ -4546,7 +4583,7 @@ async function saveInlineRateEdit(id, loginCtx = null) {
   }
 
   const numericRate = Number(rawVal);
-  const nextUsed = getRateEditsUsed(eff) + 1;
+  const nextUsed = editsUsed + 1;
   const nextLog = parseRemarkLog(eff.remark_log).slice();
   nextLog.push({
     text: `[${targetEmail}] Bottom Rate updated to ${numericRate}`,
@@ -4594,8 +4631,8 @@ async function reassignBottomRateEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
-  const eff = getEffectiveClientForLogin(c, targetEmail);
-  const newAllowance = getRateEditsUsed(eff) + 1;
+  const { editsUsed } = getPerLoginRateState(c, targetEmail);
+  const newAllowance = editsUsed + 1;
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
     bottom_rate_edit_allowance: newAllowance,
     bottom_rate_edit_requested: false
@@ -4607,21 +4644,19 @@ async function reassignBottomRateEdit(id, loginCtx = null) {
 
 function renderFeesAcceptedCell(c, admin, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
-  const eff = getEffectiveClientForLogin(c, targetEmail);
   if (!canViewRestrictedColumn(c, "fees_accepted", targetEmail)) {
     return `<span class="masked-val">—</span>`;
   }
   const domKey = `${c.id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
-  const isEditing = editingFeesRowId === domKey;
-  const editsUsed = getFeesEditsUsed(eff);
-  const canEdit = canUserEditFeesAccepted(eff);
-  const editRequested = isFeesEditRequested(eff);
-  const formattedVal = formatFeesAcceptedDisplay(eff.fees_accepted);
+  const { editsUsed, allowance, editRequested, value } = getPerLoginFeesState(c, targetEmail);
+  const canEdit = editsUsed < allowance;
+  const isEditing = editingFeesRowId === domKey && canEdit;
+  const formattedVal = formatFeesAcceptedDisplay(value);
 
-  if (isEditing && canEdit) {
+  if (isEditing) {
     return `
       <div class="rate-inline-wrap">
-        <input type="number" step="0.01" min="0" class="rate-input fees-input" id="feesInput-${escapeHtml(domKey)}" value="${escapeHtml(eff.fees_accepted ?? "")}" placeholder="Fees" />
+        <input type="number" step="0.01" min="0" class="rate-input fees-input" id="feesInput-${escapeHtml(domKey)}" value="${escapeHtml(value ?? "")}" placeholder="Fees" />
         <button type="button" class="rate-mini-btn rate-save-btn fees-save-btn" data-id="${c.id}" data-ctx="${escapeHtml(targetEmail)}">✔ Save</button>
         <button type="button" class="rate-mini-btn rate-cancel-btn fees-cancel-btn">✕</button>
       </div>
@@ -4633,20 +4668,17 @@ function renderFeesAcceptedCell(c, admin, loginCtx = null) {
     controls += `<button type="button" class="rate-mini-btn rate-edit-btn fees-edit-btn" data-id="${c.id}" data-ctx="${escapeHtml(targetEmail)}" title="Edit Fees Accepted">✏ Edit Fees</button>`;
   }
   if (editsUsed >= 1 || !canEdit) {
-    if (editRequested) {
-      controls += `<span class="rate-req-pending" title="Waiting for admin to reassign edit">⏳ Edit Requested</span>`;
-    } else {
-      controls += `<button type="button" class="rate-mini-btn rate-req-btn fees-req-btn" data-id="${c.id}" data-ctx="${escapeHtml(targetEmail)}" title="Request admin to reassign 1 edit">📩 Request Edit</button>`;
-    }
+    controls += editRequested
+      ? `<span class="rate-req-pending" title="Waiting for admin to reassign edit">⏳ Edit Requested</span>`
+      : `<button type="button" class="rate-mini-btn rate-req-btn fees-req-btn" data-id="${c.id}" data-ctx="${escapeHtml(targetEmail)}" title="Request admin to reassign 1 edit">📩 Request Edit</button>`;
   }
-
   if (admin && !canEdit) {
     controls += `<button type="button" class="rate-mini-btn rate-reassign-btn fees-reassign-btn" data-id="${c.id}" data-ctx="${escapeHtml(targetEmail)}" title="Grant user 1 more edit">🔄 Reassign Edit</button>`;
   }
 
   return `
     <div class="rate-inline-wrap">
-      <span class="rate-val" title="Edits used: ${editsUsed} / ${getFeesEditAllowance(eff)}">${escapeHtml(formattedVal)}</span>
+      <span class="rate-val" title="Edits used: ${editsUsed} / ${allowance}">${escapeHtml(formattedVal)}</span>
       ${controls}
     </div>
   `;
@@ -4656,8 +4688,8 @@ function startInlineFeesEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
-  const eff = getEffectiveClientForLogin(c, targetEmail);
-  if (!canUserEditFeesAccepted(eff)) {
+  const { editsUsed, allowance } = getPerLoginFeesState(c, targetEmail);
+  if (editsUsed >= allowance) {
     toast("Edit limit reached for Fees Accepted on this row.", "error");
     return;
   }
@@ -4677,6 +4709,7 @@ async function saveInlineFeesEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
+  const { editsUsed } = getPerLoginFeesState(c, targetEmail);
   const eff = getEffectiveClientForLogin(c, targetEmail);
   const domKey = `${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   const inp = document.getElementById(`feesInput-${domKey}`);
@@ -4689,7 +4722,7 @@ async function saveInlineFeesEdit(id, loginCtx = null) {
   }
 
   const numericFees = Number(rawVal);
-  const nextUsed = getFeesEditsUsed(eff) + 1;
+  const nextUsed = editsUsed + 1;
   const nextLog = parseRemarkLog(eff.remark_log).slice();
   nextLog.push({
     text: `[${targetEmail}] Fees Accepted updated to ${numericFees}`,
@@ -4737,8 +4770,8 @@ async function reassignFeesAcceptedEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
-  const eff = getEffectiveClientForLogin(c, targetEmail);
-  const newAllowance = getFeesEditsUsed(eff) + 1;
+  const { editsUsed } = getPerLoginFeesState(c, targetEmail);
+  const newAllowance = editsUsed + 1;
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
     fees_accepted_edit_allowance: newAllowance,
     fees_accepted_edit_requested: false
@@ -5493,57 +5526,92 @@ function renderFormRemarkLog(logs) {
     .reverse()
     .map(item => `
       <div class="remark-history-item">
-        <div class="remark-history-meta">${escapeHtml(fmtDateTime(item.at))} • ${escapeHtml(item.by || "")}</div>
+        <div class="remark-history-meta">${escapeHtml(fmtDateTime(item.at))} • ${escapeHtml(item.by || "user")}</div>
         <div>${escapeHtml(item.text || "")}</div>
       </div>
     `).join("");
 }
 
+function loadForEdit(id) {
+  if (!isAdminUser()) { toast("Only admin can edit client records", "error"); return; }
+  const c = currentClients.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById("formTitle").textContent = "✏ Edit Client / Project";
+  document.getElementById("clientId").value = c.id;
+  document.getElementById("companyName").value = c.company || "";
+  document.getElementById("contactPerson").value = c.contact || "";
+  document.getElementById("phone").value = c.phone || "";
+  document.getElementById("email").value = c.email || "";
+  document.getElementById("otherContact").value = c.other_contact || "";
+
+  document.getElementById("clientName").value = c.client_name || "";
+  document.getElementById("clientLocation").value = c.client_location || "";
+  document.getElementById("clientAddress").value = c.client_address || "";
+
+  document.getElementById("projectId").value = c.project_id || "";
+  document.getElementById("projectName").value = c.project_name || "";
+  document.getElementById("projectLocation").value = c.project_location || "";
+  document.getElementById("projectAddress").value = c.project_address || "";
+  document.getElementById("builderName").value = c.builder_name || "";
+  document.getElementById("architect").value = c.architect || "";
+
+  document.getElementById("adDoor").value = c.ad_door || "";
+  document.getElementById("lifts").value = c.lifts || "";
+  document.getElementById("generators").value = c.generators || "";
+  document.getElementById("tiles").value = c.tiles || "";
+  document.getElementById("woodenFlooring").value = c.wooden_flooring || "";
+  setCustomColumnFormValues(c);
+
+  document.getElementById("bottomRate").value = c.bottom_rate ?? "";
+  document.getElementById("feesAccepted").value = c.fees_accepted ?? "";
+  document.getElementById("remarkInput").value = c.remark || "";
+  renderFormRemarkLog(parseRemarkLog(c.remark_log));
+  document.getElementById("doneStage").value = c.done_stage || "";
+  document.getElementById("todoStage").value = c.todo_stage || todoForStage(c.done_stage) || "";
+  document.getElementById("followupDate").value = c.followup_date ? c.followup_date.slice(0, 10) : "";
+  document.getElementById("notes").value = c.notes || "";
+  if (isAdminUser()) {
+    const owners = getAssignedOwners(c);
+    renderOwnerChecklist(formOwnersChecklist, owners.length ? owners : [currentUser.email]);
+    formLoginValidUntil.value = c.login_valid_until ? String(c.login_valid_until).slice(0, 10) : "";
+  }
+  syncAdminOnlyFormFields();
+  syncFormDeleteButtonVisibility();
+  activateTab("addClient");
+}
+
 clientForm.addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!isAdminUser()) { toast("Only admin can save client records", "error"); return; }
 
-  if (!isAdminUser()) {
-    toast("Only admin can add or edit clients", "error");
-    return;
-  }
-
-  const msg = document.getElementById("formMsg");
-  msg.textContent = "";
-  const stage = stageSelect.value;
-  const todo = todoSelect.value || todoForStage(stage);
   const id = document.getElementById("clientId").value;
-  const existing = id ? currentClients.find(x => x.id === id) : null;
+  const existing = id ? currentClients.find(x => String(x.id) === String(id)) : null;
+  const stage = document.getElementById("doneStage").value;
+  const todo = document.getElementById("todoStage").value || todoForStage(stage);
+  const msgEl = document.getElementById("formMsg");
+  const nextRemark = document.getElementById("remarkInput").value.trim();
 
-  const newRemark = document.getElementById("remarkInput").value.trim();
-  const prevLog = existing ? parseRemarkLog(existing.remark_log) : [];
-  const nextLog = prevLog.slice();
-
-  if (newRemark && (!existing || newRemark !== (existing.remark || "").trim())) {
+  const existingLog = existing ? parseRemarkLog(existing.remark_log) : [];
+  const nextLog = existingLog.slice();
+  if (nextRemark && (!existing || nextRemark !== (existing.remark || "").trim())) {
     nextLog.push({
-      text: newRemark,
-      by: currentUser?.email || "user",
+      text: nextRemark,
+      by: currentUser?.email || "admin",
       at: new Date().toISOString()
     });
   }
 
-  const rateRaw = document.getElementById("bottomRate").value.trim();
-  const parsedRate = rateRaw === "" ? null : Number(rateRaw);
+  const rawRate = document.getElementById("bottomRate").value.trim();
+  const bottomRateVal = rawRate === "" ? null : Number(rawRate);
+  const rawFees = document.getElementById("feesAccepted").value.trim();
+  const feesAcceptedVal = rawFees === "" ? null : Number(rawFees);
 
-  const feesRaw = document.getElementById("feesAccepted").value.trim();
-  const parsedFees = feesRaw === "" ? null : Number(feesRaw);
-
-  let selectedOwners = getCheckedOwnersFromContainer(formOwnersChecklist);
-  if (!selectedOwners.length) {
-    selectedOwners = existing && getAssignedOwners(existing).length
-      ? getAssignedOwners(existing)
-      : [currentUser.email.trim().toLowerCase()];
-  }
-
+  const selectedOwners = getCheckedOwnersFromContainer(formOwnersChecklist);
+  const finalOwners = selectedOwners.length ? selectedOwners : [currentUser.email.toLowerCase()];
   const validUntilDate = formLoginValidUntil.value ? formLoginValidUntil.value.trim() : "";
 
   const customVals = readCustomColumnFormValues();
-
-  const payload = {
+  const basePayload = {
     company: document.getElementById("companyName").value.trim(),
     contact: document.getElementById("contactPerson").value.trim(),
     phone: document.getElementById("phone").value.trim(),
@@ -5564,9 +5632,9 @@ clientForm.addEventListener("submit", async (e) => {
     tiles: document.getElementById("tiles").value.trim(),
     wooden_flooring: document.getElementById("woodenFlooring").value.trim(),
     ...customVals,
-    bottom_rate: parsedRate,
-    fees_accepted: parsedFees,
-    remark: newRemark,
+    bottom_rate: bottomRateVal,
+    fees_accepted: feesAcceptedVal,
+    remark: nextRemark,
     remark_log: nextLog,
     done_stage: stage,
     todo_stage: todo,
@@ -5575,180 +5643,151 @@ clientForm.addEventListener("submit", async (e) => {
     updated_at: new Date().toISOString()
   };
 
+  if (existing && bottomRateVal !== null && existing.bottom_rate !== bottomRateVal) {
+    basePayload.bottom_rate_edits_used = (parseInt(existing.bottom_rate_edits_used, 10) || 0) + 1;
+    basePayload.bottom_rate_edit_requested = false;
+  }
+  if (existing && feesAcceptedVal !== null && existing.fees_accepted !== feesAcceptedVal) {
+    basePayload.fees_accepted_edits_used = (parseInt(existing.fees_accepted_edits_used, 10) || 0) + 1;
+    basePayload.fees_accepted_edit_requested = false;
+  }
+
   let error;
   if (id) {
-    payload.assigned_to = selectedOwners[0];
-    payload.assigned_owners = selectedOwners;
-    const prevOwners = existing ? getAssignedOwners(existing) : [];
-    const ownersChanged = prevOwners.join(",") !== selectedOwners.join(",");
-    if (ownersChanged) {
-      payload.hidden_for = [];
-      nextLog.push({
-        text: `Admin updated owners to [${selectedOwners.join(", ")}]${validUntilDate ? ` (login valid until ${fmtDate(validUntilDate)})` : ""}`,
-        by: currentUser.email,
-        at: new Date().toISOString()
-      });
-    }
-    ({ error } = await supabaseClient.from("clients").update(payload).eq("id", id));
+    basePayload.assigned_to = finalOwners[0];
+    basePayload.assigned_owners = finalOwners;
+    ({ error } = await supabaseClient.from("clients").update(basePayload).eq("id", id));
   } else {
-    payload.created_at = new Date().toISOString();
-    payload.created_by = currentUser.email;
-    payload.assigned_to = selectedOwners[0];
-    payload.assigned_owners = selectedOwners;
-    payload.approved = false;
-    payload.hidden_for = [];
-    payload.bottom_rate_edits_used = 0;
-    payload.bottom_rate_edit_allowance = 1;
-    payload.bottom_rate_edit_requested = false;
-    payload.fees_accepted_edits_used = 0;
-    payload.fees_accepted_edit_allowance = 1;
-    payload.fees_accepted_edit_requested = false;
-    ({ error } = await supabaseClient.from("clients").insert([payload]));
+    basePayload.assigned_to = finalOwners[0];
+    basePayload.assigned_owners = finalOwners;
+    basePayload.created_by = currentUser.email;
+    basePayload.created_at = new Date().toISOString();
+    basePayload.approved = false;
+    basePayload.bottom_rate_edits_used = 0;
+    basePayload.bottom_rate_edit_allowance = 1;
+    basePayload.bottom_rate_edit_requested = false;
+    basePayload.fees_accepted_edits_used = 0;
+    basePayload.fees_accepted_edit_allowance = 1;
+    basePayload.fees_accepted_edit_requested = false;
+    basePayload.hidden_for = [];
+    ({ error } = await supabaseClient.from("clients").insert([basePayload]));
   }
 
-  if (error) { msg.textContent = error.message; toast(error.message, "error"); return; }
-
+  if (error) { msgEl.textContent = error.message; toast("Save failed: " + error.message, "error"); return; }
   if (validUntilDate) {
-    await setOwnersLoginValidUntil(selectedOwners, validUntilDate);
+    await setOwnersLoginValidUntil(finalOwners, validUntilDate);
   }
-
+  msgEl.textContent = "";
   toast(id ? "Client updated ✓" : "Client added ✓", "success");
-  resetForm(); await refreshAll();
+  resetForm();
+  await refreshAll();
   activateTab("clients");
 });
-
-function loadForEdit(id) {
-  if (!isAdminUser()) { toast("Only admin can edit clients", "error"); return; }
-  const c = currentClients.find(x => x.id === id);
-  if (!c) return;
-  document.getElementById("clientId").value = c.id;
-  document.getElementById("companyName").value = c.company || "";
-  document.getElementById("contactPerson").value = c.contact || "";
-  document.getElementById("phone").value = c.phone || "";
-  document.getElementById("email").value = c.email || "";
-  document.getElementById("otherContact").value = c.other_contact || "";
-  document.getElementById("clientName").value = c.client_name || "";
-  document.getElementById("clientLocation").value = c.client_location || "";
-  document.getElementById("clientAddress").value = c.client_address || "";
-  document.getElementById("projectId").value = c.project_id || "";
-  document.getElementById("projectName").value = c.project_name || "";
-  document.getElementById("projectLocation").value = c.project_location || "";
-  document.getElementById("projectAddress").value = c.project_address || "";
-  document.getElementById("builderName").value = c.builder_name || "";
-  document.getElementById("architect").value = c.architect || "";
-  document.getElementById("adDoor").value = c.ad_door || "";
-  document.getElementById("lifts").value = c.lifts || "";
-  document.getElementById("generators").value = c.generators || "";
-  document.getElementById("tiles").value = c.tiles || "";
-  document.getElementById("woodenFlooring").value = c.wooden_flooring || "";
-  setCustomColumnFormValues(c);
-  document.getElementById("bottomRate").value = c.bottom_rate ?? "";
-  document.getElementById("feesAccepted").value = c.fees_accepted ?? "";
-  document.getElementById("remarkInput").value = c.remark || "";
-  renderFormRemarkLog(parseRemarkLog(c.remark_log));
-  stageSelect.value = c.done_stage || "";
-  populateStageDropdowns();
-  todoSelect.value = c.todo_stage || todoForStage(c.done_stage) || "";
-  const currentOwners = getAssignedOwners(c);
-  renderOwnerChecklist(formOwnersChecklist, currentOwners.length ? currentOwners : [currentUser.email]);
-  formLoginValidUntil.value = "";
-  document.getElementById("followupDate").value = c.followup_date ? c.followup_date.slice(0, 10) : "";
-  document.getElementById("notes").value = c.notes || "";
-  document.getElementById("formTitle").textContent = "✏ Edit Client";
-  syncAdminOnlyFormFields();
-  syncFormDeleteButtonVisibility();
-  activateTab("addClient");
-}
 
 function resetForm() {
   clientForm.reset();
   document.getElementById("clientId").value = "";
   document.getElementById("remarkInput").value = "";
   renderFormRemarkLog([]);
-  setCustomColumnFormValues(null);
   document.getElementById("formTitle").textContent = "➕ Add New Client / Project";
   document.getElementById("formMsg").textContent = "";
-  renderOwnerChecklist(formOwnersChecklist, currentUser ? [currentUser.email] : []);
-  formLoginValidUntil.value = "";
+  setCustomColumnFormValues(null);
+  if (isAdminUser()) {
+    renderOwnerChecklist(formOwnersChecklist, [currentUser.email]);
+    formLoginValidUntil.value = "";
+  }
   syncAdminOnlyFormFields();
   syncFormDeleteButtonVisibility();
 }
-document.getElementById("cancelEdit").addEventListener("click", () => {
-  resetForm();
-  activateTab("clients");
-});
-
-async function deleteClientById(id) {
-  if (!isAdminUser()) { toast("Only admin can delete clients", "error"); return; }
-  if (!id) return;
-  if (!confirm("Delete this client permanently?")) return;
-  const { error } = await supabaseClient.from("clients").delete().eq("id", id);
-  if (error) { toast(error.message, "error"); return; }
-  toast("Deleted ✓", "success");
-  resetForm();
-  await refreshAll();
-  activateTab("clients");
-}
-
-async function deleteClient(id) { await deleteClientById(id); }
+document.getElementById("cancelEdit").addEventListener("click", () => { resetForm(); activateTab("clients"); });
 
 formDeleteBtn.addEventListener("click", async () => {
   const id = document.getElementById("clientId").value;
-  await deleteClientById(id);
+  if (!id) return;
+  await deleteClient(id, true);
 });
 
-/* ============ MANAGE STAGES (MOUSE DRAG-AND-DROP) ============ */
+async function deleteClient(id, fromForm = false) {
+  if (!isAdminUser()) { toast("Only admin can delete clients", "error"); return; }
+  if (!confirm("Delete this client permanently?")) return;
+  const { error } = await supabaseClient.from("clients").delete().eq("id", id);
+  if (error) { toast("Delete failed: " + error.message, "error"); return; }
+  selectedLeadIds.delete(String(id));
+  toast("Deleted ✓", "success");
+  if (fromForm) {
+    resetForm();
+    activateTab("clients");
+  }
+  await refreshAll();
+}
+
+/* ============ MANAGE STAGES (MOUSE DRAG-AND-DROP REORDER + SAVE) ============ */
 let draggedStageRow = null;
 
 function renumberStageRows() {
-  document.querySelectorAll("#stageManageTable tbody tr").forEach((tr, idx) => {
+  const rows = [...document.querySelectorAll("#stageManageTable tbody tr")];
+  rows.forEach((tr, idx) => {
     const numCell = tr.querySelector(".stage-row-num");
     if (numCell) numCell.textContent = String(idx + 1);
   });
 }
 
+function clearStageDragIndicators() {
+  document.querySelectorAll("#stageManageTable tbody tr").forEach(tr => {
+    tr.classList.remove("dragging-row", "drag-over-top", "drag-over-bottom");
+  });
+}
+
 function attachStageRowDragListeners(tr) {
   const handle = tr.querySelector(".drag-handle-cell");
-  if (!handle) return;
-
-  handle.addEventListener("mousedown", () => { tr.setAttribute("draggable", "true"); });
-  handle.addEventListener("mouseup", () => { tr.removeAttribute("draggable"); });
-  handle.addEventListener("mouseleave", () => {
-    if (!tr.classList.contains("dragging-row")) tr.removeAttribute("draggable");
+  if (handle) {
+    handle.addEventListener("mousedown", () => { tr.dataset.canDrag = "1"; });
+    handle.addEventListener("mouseup", () => { tr.dataset.canDrag = ""; });
+  }
+  tr.addEventListener("mousedown", (e) => {
+    if (!e.target.closest(".drag-handle-cell")) tr.dataset.canDrag = "";
   });
 
   tr.addEventListener("dragstart", (e) => {
+    if (tr.dataset.canDrag !== "1") {
+      e.preventDefault();
+      return;
+    }
     draggedStageRow = tr;
     tr.classList.add("dragging-row");
     e.dataTransfer.effectAllowed = "move";
-    try { e.dataTransfer.setData("text/plain", tr.dataset.id || ""); } catch {}
+    e.dataTransfer.setData("text/plain", tr.dataset.id || "");
   });
 
   tr.addEventListener("dragover", (e) => {
-    e.preventDefault();
     if (!draggedStageRow || draggedStageRow === tr) return;
-    const tbody = tr.parentNode;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
     const rect = tr.getBoundingClientRect();
-    const before = (e.clientY - rect.top) < rect.height / 2;
-    tbody.querySelectorAll("tr").forEach(row => row.classList.remove("drag-over-top", "drag-over-bottom"));
+    const before = e.clientY < rect.top + rect.height / 2;
+    document.querySelectorAll("#stageManageTable tbody tr").forEach(r => {
+      r.classList.remove("drag-over-top", "drag-over-bottom");
+    });
     tr.classList.add(before ? "drag-over-top" : "drag-over-bottom");
-    if (before) tbody.insertBefore(draggedStageRow, tr);
-    else tbody.insertBefore(draggedStageRow, tr.nextSibling);
-    renumberStageRows();
   });
 
   tr.addEventListener("drop", (e) => {
+    if (!draggedStageRow || draggedStageRow === tr) return;
     e.preventDefault();
     const tbody = tr.parentNode;
-    if (tbody) tbody.querySelectorAll("tr").forEach(row => row.classList.remove("drag-over-top", "drag-over-bottom"));
+    const rect = tr.getBoundingClientRect();
+    const before = e.clientY < rect.top + rect.height / 2;
+    if (before) tbody.insertBefore(draggedStageRow, tr);
+    else tbody.insertBefore(draggedStageRow, tr.nextSibling);
+    renumberStageRows();
+    clearStageDragIndicators();
+    draggedStageRow = null;
   });
 
   tr.addEventListener("dragend", () => {
-    const tbody = tr.parentNode;
-    if (tbody) tbody.querySelectorAll("tr").forEach(row => row.classList.remove("dragging-row", "drag-over-top", "drag-over-bottom"));
-    tr.removeAttribute("draggable");
+    tr.dataset.canDrag = "";
+    clearStageDragIndicators();
     draggedStageRow = null;
-    renumberStageRows();
   });
 }
 
@@ -5758,85 +5797,97 @@ function renderStageManageTable() {
   stageMap.forEach((r, idx) => {
     const tr = document.createElement("tr");
     tr.dataset.id = r.id;
+    tr.draggable = true;
     tr.innerHTML = `
-      <td class="drag-handle-cell" title="Drag up or down with mouse">⋮⋮</td>
-      <td class="stage-row-num" style="text-align:center;color:#8a7565;font-weight:700;">${idx + 1}</td>
+      <td class="drag-handle-cell" title="Drag up or down to reorder">⋮⋮</td>
+      <td class="stage-row-num" style="text-align:center;font-weight:700;color:#6b4226">${idx + 1}</td>
       <td><input type="text" class="st-stage" value="${escapeHtml(r.stage)}" /></td>
       <td><input type="text" class="st-todo" value="${escapeHtml(r.todo)}" /></td>
-      <td><select class="st-grp"><option value="active" ${r.grp === "active" ? "selected" : ""}>Active</option><option value="dead" ${r.grp === "dead" ? "selected" : ""}>Dead</option></select></td>
+      <td><select class="st-grp">
+        <option value="active" ${r.grp === "active" ? "selected" : ""}>Active</option>
+        <option value="dead" ${r.grp === "dead" ? "selected" : ""}>Dead</option>
+      </select></td>
       <td><textarea class="st-wa">${escapeHtml(r.wa_template || FALLBACK_WA_TPL)}</textarea></td>
       <td><textarea class="st-email">${escapeHtml(r.email_template || FALLBACK_EMAIL_TPL)}</textarea></td>
       <td style="white-space:nowrap">
-        <button type="button" class="row-save" data-id="${r.id}">💾 Save</button>
-        <button type="button" class="row-delete" data-id="${r.id}">🗑</button>
-      </td>`;
+        <button type="button" class="row-save">💾 Save</button>
+        <button type="button" class="row-delete">🗑</button>
+      </td>
+    `;
     attachStageRowDragListeners(tr);
+    tr.querySelector(".row-save").addEventListener("click", () => saveSingleStage(tr));
+    tr.querySelector(".row-delete").addEventListener("click", () => deleteStageRow(tr));
     tbody.appendChild(tr);
   });
-
-  tbody.querySelectorAll(".row-save").forEach(b => b.addEventListener("click", () => saveSingleStage(b.dataset.id)));
-  tbody.querySelectorAll(".row-delete").forEach(b => b.addEventListener("click", () => deleteStage(b.dataset.id)));
 }
 
-async function saveSingleStage(id) {
-  const tr = document.querySelector(`#stageManageTable tr[data-id="${id}"]`);
-  if (!tr) return;
-  const idx = [...tr.parentNode.children].indexOf(tr);
-  const stage = tr.querySelector(".st-stage").value.trim();
-  const todo = tr.querySelector(".st-todo").value.trim();
-  const grp = tr.querySelector(".st-grp").value;
-  const wa_template = tr.querySelector(".st-wa").value;
-  const email_template = tr.querySelector(".st-email").value;
-  if (!stage || !todo) { toast("Stage and To-Do are required", "error"); return; }
-  const { error } = await supabaseClient.from("stage_map")
-    .update({ stage, todo, grp, wa_template, email_template, sort_order: idx + 1 }).eq("id", id);
-  if (error) { toast(error.message, "error"); return; }
-  toast(`Saved "${stage}" ✓`, "success");
+function readStageRow(tr, sortOrder) {
+  return {
+    id: Number(tr.dataset.id),
+    stage: tr.querySelector(".st-stage").value.trim(),
+    todo: tr.querySelector(".st-todo").value.trim(),
+    grp: tr.querySelector(".st-grp").value,
+    wa_template: tr.querySelector(".st-wa").value,
+    email_template: tr.querySelector(".st-email").value,
+    sort_order: sortOrder
+  };
+}
+
+async function saveSingleStage(tr) {
+  const rows = [...document.querySelectorAll("#stageManageTable tbody tr")];
+  const sortOrder = (rows.indexOf(tr) + 1) * 10;
+  const row = readStageRow(tr, sortOrder);
+  if (!row.stage || !row.todo) { toast("Stage and To-Do are required", "error"); return; }
+  const { error } = await supabaseClient.from("stage_map").update({
+    stage: row.stage, todo: row.todo, grp: row.grp,
+    wa_template: row.wa_template, email_template: row.email_template, sort_order: row.sort_order
+  }).eq("id", row.id);
+  if (error) { toast("Save failed: " + error.message, "error"); return; }
+  toast(`Saved "${row.stage}" ✓`, "success");
   await loadStageMap();
 }
 
-async function deleteStage(id) {
+async function deleteStageRow(tr) {
+  const id = Number(tr.dataset.id);
   if (!confirm("Delete this stage?")) return;
   const { error } = await supabaseClient.from("stage_map").delete().eq("id", id);
-  if (error) { toast(error.message, "error"); return; }
-  toast("Stage deleted", "success");
+  if (error) { toast("Delete failed: " + error.message, "error"); return; }
+  toast("Stage deleted ✓", "success");
   await loadStageMap();
 }
 
 document.getElementById("addStageBtn").addEventListener("click", async () => {
-  const btn = document.getElementById("addStageBtn");
-  const stage = document.getElementById("newStageName").value.trim();
-  const todo = document.getElementById("newStageTodo").value.trim();
-  const grp = document.getElementById("newStageGroup").value;
-  if (!stage || !todo) { toast("Enter both Stage and To-Do", "error"); return; }
-  btn.disabled = true; btn.textContent = "Adding…";
+  const stageEl = document.getElementById("newStageName");
+  const todoEl = document.getElementById("newStageTodo");
+  const grpEl = document.getElementById("newStageGroup");
+  const addBtn = document.getElementById("addStageBtn");
+  const stage = stageEl.value.trim();
+  const todo = todoEl.value.trim();
+  const grp = grpEl.value;
+  if (!stage || !todo) { toast("Enter both stage name and to-do", "error"); return; }
   const maxOrder = stageMap.reduce((m, r) => Math.max(m, r.sort_order || 0), 0);
+  addBtn.disabled = true;
   const { error } = await supabaseClient.from("stage_map").insert([{
-    stage, todo, grp, sort_order: maxOrder + 1,
-    wa_template: FALLBACK_WA_TPL, email_template: FALLBACK_EMAIL_TPL
+    stage, todo, grp, wa_template: FALLBACK_WA_TPL, email_template: FALLBACK_EMAIL_TPL,
+    sort_order: maxOrder + 10
   }]);
-  btn.disabled = false; btn.textContent = "➕ Add Stage";
-  if (error) { toast(error.message, "error"); return; }
-  document.getElementById("newStageName").value = "";
-  document.getElementById("newStageTodo").value = "";
+  addBtn.disabled = false;
+  if (error) { toast("Add failed: " + error.message, "error"); return; }
+  stageEl.value = ""; todoEl.value = "";
   toast(`Added "${stage}" ✓`, "success");
   await loadStageMap();
 });
 
 document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
-  const rows = [...document.querySelectorAll("#stageManageTable tbody tr")];
-  for (let i = 0; i < rows.length; i++) {
-    const tr = rows[i];
-    const id = tr.dataset.id;
-    const stage = tr.querySelector(".st-stage").value.trim();
-    const todo = tr.querySelector(".st-todo").value.trim();
-    const grp = tr.querySelector(".st-grp").value;
-    const wa_template = tr.querySelector(".st-wa").value;
-    const email_template = tr.querySelector(".st-email").value;
-    if (!stage || !todo) { toast(`Row ${i + 1}: Stage and To-Do required`, "error"); return; }
-    const { error } = await supabaseClient.from("stage_map")
-      .update({ stage, todo, grp, wa_template, email_template, sort_order: i + 1 }).eq("id", id);
-    if (error) { toast(error.message, "error"); return; }
+  const trs = [...document.querySelectorAll("#stageManageTable tbody tr")];
+  const rows = trs.map((tr, i) => readStageRow(tr, (i + 1) * 10));
+  if (rows.some(r => !r.stage || !r.todo)) { toast("Every row needs Stage and To-Do", "error"); return; }
+  for (const r of rows) {
+    const { error } = await supabaseClient.from("stage_map").update({
+      stage: r.stage, todo: r.todo, grp: r.grp,
+      wa_template: r.wa_template, email_template: r.email_template, sort_order: r.sort_order
+    }).eq("id", r.id);
+    if (error) { toast("Save failed: " + error.message, "error"); return; }
   }
   toast("All stage changes & order saved ✓", "success");
   await loadStageMap();
