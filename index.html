@@ -3192,8 +3192,8 @@ function rebuildStageLookupMaps(rows) {
       stageById[String(r.id)] = r;
     }
     stageToTodo[stageName] = r.todo || "";
-    stageToWA[stageName] = r.wa_template || FALLBACK_WA_TPL;
-    stageToEmail[stageName] = r.email_template || FALLBACK_EMAIL_TPL;
+    stageToWA[stageName] = (r.wa_template !== undefined && r.wa_template !== null && String(r.wa_template).length > 0) ? r.wa_template : FALLBACK_WA_TPL;
+    stageToEmail[stageName] = (r.email_template !== undefined && r.email_template !== null && String(r.email_template).length > 0) ? r.email_template : FALLBACK_EMAIL_TPL;
     if (r.grp === "dead") deadStages.add(stageName);
   });
 }
@@ -3212,10 +3212,13 @@ async function loadStageMap() {
 
   if (data && data.length > 0) {
     isUsingFallbackStages = false;
-    stageMap = data.map(r => ({ ...r, user_id: currentUser.id }));
+    stageMap = data.map(r => ({
+      ...r,
+      user_id: currentUser.id,
+      wa_template: r.wa_template ?? FALLBACK_WA_TPL,
+      email_template: r.email_template ?? FALLBACK_EMAIL_TPL
+    }));
   } else {
-    // Read-only starter view for UI preview; never mutates another user's rows and
-    // omits DB IDs so saving always creates strictly isolated rows for currentUser.id.
     const fallback = await supabaseClient
       .from("stage_map")
       .select("stage, todo, grp, wa_template, email_template, sort_order")
@@ -3234,8 +3237,8 @@ async function loadStageMap() {
       stage: r.stage,
       todo: r.todo,
       grp: r.grp || "active",
-      wa_template: r.wa_template || FALLBACK_WA_TPL,
-      email_template: r.email_template || FALLBACK_EMAIL_TPL,
+      wa_template: r.wa_template ?? FALLBACK_WA_TPL,
+      email_template: r.email_template ?? FALLBACK_EMAIL_TPL,
       sort_order: r.sort_order ?? (i + 1) * 10
     }));
   }
@@ -4534,17 +4537,18 @@ function renderStageManageTable() {
   tbody.innerHTML = "";
   stageMap.forEach((r, idx) => {
     const tr = document.createElement("tr");
-    tr.dataset.id = String(r.id);
-    tr.dataset.draft = r._isDraft ? "1" : "0";
+    const isDraft = Boolean(r._isDraft) || String(r.id || "").startsWith("draft_");
+    tr.dataset.id = r.id === undefined || r.id === null ? "" : String(r.id);
+    tr.dataset.draft = isDraft ? "1" : "0";
     tr.draggable = true;
     tr.innerHTML = `
       <td class="drag-handle-cell">⋮⋮</td>
       <td class="stage-row-num" style="text-align:center;font-weight:700;color:#6b4226">${idx + 1}</td>
-      <td><input type="text" class="st-stage" value="${escapeHtml(r.stage)}" /></td>
-      <td><input type="text" class="st-todo" value="${escapeHtml(r.todo)}" /></td>
+      <td><input type="text" class="st-stage" value="${escapeHtml(r.stage || "")}" /></td>
+      <td><input type="text" class="st-todo" value="${escapeHtml(r.todo || "")}" /></td>
       <td><select class="st-grp"><option value="active" ${r.grp === "active" ? "selected" : ""}>Active</option><option value="dead" ${r.grp === "dead" ? "selected" : ""}>Dead</option></select></td>
-      <td><textarea class="st-wa">${escapeHtml(r.wa_template || FALLBACK_WA_TPL)}</textarea></td>
-      <td><textarea class="st-email">${escapeHtml(r.email_template || FALLBACK_EMAIL_TPL)}</textarea></td>
+      <td><textarea class="st-wa">${escapeHtml(r.wa_template ?? FALLBACK_WA_TPL)}</textarea></td>
+      <td><textarea class="st-email">${escapeHtml(r.email_template ?? FALLBACK_EMAIL_TPL)}</textarea></td>
       <td style="white-space:nowrap"><button type="button" class="row-save">💾 Save</button><button type="button" class="row-delete">🗑</button></td>`;
     attachStageRowDragListeners(tr);
     tr.querySelector(".row-save").addEventListener("click", () => saveSingleStage(tr));
@@ -4554,10 +4558,10 @@ function renderStageManageTable() {
 }
 
 function readStageRow(tr, sortOrder) {
-  const rawId = tr.dataset.id;
-  const isDraft = tr.dataset.draft === "1" || String(rawId || "").startsWith("draft_");
+  const rawId = (tr.dataset.id || "").trim();
+  const isDraft = tr.dataset.draft === "1" || !rawId || rawId.startsWith("draft_");
   return {
-    id: isDraft ? null : Number(rawId),
+    id: isDraft ? null : rawId,
     isDraft,
     stage: tr.querySelector(".st-stage").value.trim(),
     todo: tr.querySelector(".st-todo").value.trim(),
@@ -4568,24 +4572,45 @@ function readStageRow(tr, sortOrder) {
   };
 }
 
+function findPersistedStageMatch(row) {
+  if (!currentUser?.id) return null;
+  if (!row.isDraft && row.id) {
+    const byId = stageMap.find(s => !s._isDraft && s.user_id === currentUser.id && String(s.id) === String(row.id));
+    if (byId) return byId;
+  }
+  return null;
+}
+
 async function saveSingleStage(tr) {
   if (!currentUser?.id) return;
   const rows = [...document.querySelectorAll("#stageManageTable tbody tr")];
   const row = readStageRow(tr, (rows.indexOf(tr) + 1) * 10);
   if (!row.stage || !row.todo) { toast("Stage and To-Do are required", "error"); return; }
-  const existing = !row.isDraft && row.id ? stageMap.find(s => !s._isDraft && Number(s.id) === row.id && s.user_id === currentUser.id) : null;
+  const existing = findPersistedStageMatch(row);
   if (existing) {
-    const { error } = await supabaseClient
+    const { data, error } = await supabaseClient
       .from("stage_map")
       .update({ stage: row.stage, todo: row.todo, grp: row.grp, wa_template: row.wa_template, email_template: row.email_template, sort_order: row.sort_order })
-      .eq("id", row.id)
-      .eq("user_id", currentUser.id);
+      .eq("id", existing.id)
+      .eq("user_id", currentUser.id)
+      .select("*")
+      .maybeSingle();
     if (error) { toast("Save failed: " + error.message, "error"); return; }
+    if (data) {
+      tr.dataset.id = String(data.id);
+      tr.dataset.draft = "0";
+    }
   } else {
-    const { error } = await supabaseClient
+    const { data, error } = await supabaseClient
       .from("stage_map")
-      .insert([{ user_id: currentUser.id, stage: row.stage, todo: row.todo, grp: row.grp, wa_template: row.wa_template, email_template: row.email_template, sort_order: row.sort_order }]);
+      .insert([{ user_id: currentUser.id, stage: row.stage, todo: row.todo, grp: row.grp, wa_template: row.wa_template, email_template: row.email_template, sort_order: row.sort_order }])
+      .select("*")
+      .maybeSingle();
     if (error) { toast("Save failed: " + error.message, "error"); return; }
+    if (data) {
+      tr.dataset.id = String(data.id);
+      tr.dataset.draft = "0";
+    }
   }
   toast(`Saved "${row.stage}" for your account ✓`, "success");
   await loadStageMap();
@@ -4598,9 +4623,13 @@ async function deleteStageRow(tr) {
   if (!ok) return;
   if (row.isDraft || !row.id) {
     stageMap = stageMap.filter(s => String(s.id) !== String(tr.dataset.id));
+    tr.remove();
+    [...document.querySelectorAll("#stageManageTable tbody tr")].forEach((r, i) => {
+      const n = r.querySelector(".stage-row-num");
+      if (n) n.textContent = String(i + 1);
+    });
     rebuildStageLookupMaps(stageMap);
     populateStageDropdowns();
-    renderStageManageTable();
     renderDashboard(currentClients);
     toast("Stage removed ✓", "success");
     return;
@@ -4643,22 +4672,34 @@ document.getElementById("resetStageDefaultsBtn").addEventListener("click", async
 document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
   if (!currentUser?.id) return;
   const trs = [...document.querySelectorAll("#stageManageTable tbody tr")];
-  const rows = trs.map((tr, i) => readStageRow(tr, (i + 1) * 10));
-  if (rows.some(r => !r.stage || !r.todo)) { toast("Every row needs Stage and To-Do", "error"); return; }
-  for (const r of rows) {
-    const existing = !r.isDraft && r.id ? stageMap.find(s => !s._isDraft && Number(s.id) === r.id && s.user_id === currentUser.id) : null;
+  const rows = trs.map((tr, i) => ({ tr, row: readStageRow(tr, (i + 1) * 10) }));
+  if (rows.some(({ row }) => !row.stage || !row.todo)) { toast("Every row needs Stage and To-Do", "error"); return; }
+  for (const { tr, row } of rows) {
+    const existing = findPersistedStageMatch(row);
     if (existing) {
-      const { error } = await supabaseClient
+      const { data, error } = await supabaseClient
         .from("stage_map")
-        .update({ stage: r.stage, todo: r.todo, grp: r.grp, wa_template: r.wa_template, email_template: r.email_template, sort_order: r.sort_order })
-        .eq("id", r.id)
-        .eq("user_id", currentUser.id);
+        .update({ stage: row.stage, todo: row.todo, grp: row.grp, wa_template: row.wa_template, email_template: row.email_template, sort_order: row.sort_order })
+        .eq("id", existing.id)
+        .eq("user_id", currentUser.id)
+        .select("*")
+        .maybeSingle();
       if (error) { toast("Save failed: " + error.message, "error"); return; }
+      if (data) {
+        tr.dataset.id = String(data.id);
+        tr.dataset.draft = "0";
+      }
     } else {
-      const { error } = await supabaseClient
+      const { data, error } = await supabaseClient
         .from("stage_map")
-        .insert([{ user_id: currentUser.id, stage: r.stage, todo: r.todo, grp: r.grp, wa_template: r.wa_template, email_template: r.email_template, sort_order: r.sort_order }]);
+        .insert([{ user_id: currentUser.id, stage: row.stage, todo: row.todo, grp: row.grp, wa_template: row.wa_template, email_template: row.email_template, sort_order: row.sort_order }])
+        .select("*")
+        .maybeSingle();
       if (error) { toast("Save failed: " + error.message, "error"); return; }
+      if (data) {
+        tr.dataset.id = String(data.id);
+        tr.dataset.draft = "0";
+      }
     }
   }
   toast("All stage & template changes saved for your account ✓", "success");
