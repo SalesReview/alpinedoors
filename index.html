@@ -221,7 +221,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   font-weight: 600;
   font-size: 12.5px;
 }
-.pwd-btn:hover { background: rgba(255,255,255,.24); }
+.pwd-btn:hover:not(:disabled) { background: rgba(255,255,255,.24); }
+.pwd-btn:disabled { opacity: .5; cursor: not-allowed; }
 .logout-btn {
   background: var(--brand-soft);
   color: var(--brand-dark);
@@ -938,6 +939,26 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   cursor: pointer;
 }
 .login-validity-save-btn:hover { background: var(--brand-dark); }
+.pwd-perm-toggle-btn {
+  border: none;
+  padding: 6px 11px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pwd-perm-toggle-btn.enabled {
+  background: var(--success-bg);
+  color: var(--success);
+  border: 1px solid #81c784;
+}
+.pwd-perm-toggle-btn.disabled {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid #f5c6cb;
+}
+.pwd-perm-toggle-btn:hover { filter: brightness(0.96); }
 
 .table-wrap {
   overflow-x: auto;
@@ -2440,6 +2461,8 @@ let specialDashboardFilter = null;
 let customDashboardBlocks = [];
 let pinnedTopStages = [];
 let supabaseLoginValidityByEmail = {};
+let supabasePasswordPermByEmail = {};
+let passwordPermColumnMissing = false;
 
 let reassignTargetIds = [];
 let selectedLeadIds = new Set();
@@ -2516,6 +2539,7 @@ const clientsTabHeading = document.getElementById("clientsTabHeading");
 const exportExcelBtn = document.getElementById("exportExcelBtn");
 const bulkAssignBtn = document.getElementById("bulkAssignBtn");
 const selectLeadTh = document.getElementById("selectLeadTh");
+const changePasswordBtn = document.getElementById("changePasswordBtn");
 const changePasswordModal = document.getElementById("changePasswordModal");
 const changePasswordForm = document.getElementById("changePasswordForm");
 const currentPasswordInput = document.getElementById("currentPasswordInput");
@@ -2942,15 +2966,71 @@ function matchesCustomDashboardBlock(c, block, loginCtx = null) {
   return true;
 }
 
-/* ============ LOGIN VALIDITY (SUPABASE ONLY — ADMIN-ONLY CONTROL) ============ */
+/* ============ LOGIN VALIDITY & CHANGE PASSWORD PERMISSION (SUPABASE ONLY) ============ */
 async function loadAllUsersLoginValidity() {
-  const { data, error } = await supabaseClient.from("profiles").select("email, login_valid_until");
-  if (error || !Array.isArray(data)) return;
-  data.forEach(row => {
+  let res = await supabaseClient.from("profiles").select("email, login_valid_until, can_change_password");
+  if (res.error) {
+    passwordPermColumnMissing = true;
+    res = await supabaseClient.from("profiles").select("email, login_valid_until");
+  } else {
+    passwordPermColumnMissing = false;
+  }
+  if (res.error || !Array.isArray(res.data)) return;
+  res.data.forEach(row => {
     const email = normEmail(row.email);
     if (!email || isAdminEmail(email)) return;
     supabaseLoginValidityByEmail[email] = row.login_valid_until ? String(row.login_valid_until).slice(0, 10) : "";
+    if (typeof row.can_change_password === "boolean") {
+      supabasePasswordPermByEmail[email] = row.can_change_password;
+    } else if (supabasePasswordPermByEmail[email] === undefined) {
+      supabasePasswordPermByEmail[email] = true;
+    }
   });
+}
+
+function canUserChangePassword(email) {
+  const clean = normEmail(email);
+  if (!clean || isAdminEmail(clean)) return true;
+  return supabasePasswordPermByEmail[clean] !== false;
+}
+
+function applyChangePasswordButtonState() {
+  if (!changePasswordBtn || !currentUser?.email) return;
+  const allowed = canUserChangePassword(currentUser.email);
+  changePasswordBtn.disabled = !allowed;
+  changePasswordBtn.title = allowed ? "Change your password" : "Change Password is disabled by Admin";
+}
+
+async function getUserCanChangePassword(user) {
+  const email = normEmail(user?.email);
+  if (!email || isAdminEmail(email)) return true;
+  const { data, error } = await supabaseClient.from("profiles").select("can_change_password").eq("id", user.id).maybeSingle();
+  if (error) {
+    passwordPermColumnMissing = true;
+    return supabasePasswordPermByEmail[email] !== false;
+  }
+  if (typeof data?.can_change_password === "boolean") {
+    supabasePasswordPermByEmail[email] = data.can_change_password;
+    return data.can_change_password;
+  }
+  return supabasePasswordPermByEmail[email] !== false;
+}
+
+async function saveAdminPasswordPermissionForEmail(loginEmail, enabled) {
+  if (!isAdminUser()) return;
+  const email = normEmail(loginEmail);
+  if (!email || isAdminEmail(email)) return;
+  const nextVal = Boolean(enabled);
+  const { error } = await supabaseClient.from("profiles").update({ can_change_password: nextVal }).eq("email", email);
+  if (error) {
+    passwordPermColumnMissing = true;
+    toast(`Add boolean column can_change_password to profiles in Supabase (${error.message})`, "error");
+    return;
+  }
+  passwordPermColumnMissing = false;
+  supabasePasswordPermByEmail[email] = nextVal;
+  toast(nextVal ? `Change Password enabled for ${email} ✓` : `Change Password disabled for ${email} ✓`, "success");
+  renderClients(currentClients);
 }
 
 async function getUserLoginValidUntil(user) {
@@ -3692,15 +3772,21 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
   currentUser = null; pendingRenewalUser = null; customDashboardBlocks = []; pinnedTopStages = []; personalTodos = [];
   stageMap = []; activeStageTargetUserId = null; stageChangeRequests = []; stageById = {}; stageToTodo = {}; stageToWA = {}; stageToEmail = {}; deadStages = new Set(); isUsingFallbackStages = false;
   supabaseLoginValidityByEmail = {};
+  supabasePasswordPermByEmail = {};
   selectedLeadIds.clear(); editingRateRowId = null; editingFeesRowId = null; editingRemarkRowId = null; editingFieldCell = null;
   recentRemarkLogByClientId = {};
   renewLoginBox.style.display = "none"; loginValidUntilBadge.style.display = "none";
+  changePasswordBtn.disabled = false; changePasswordBtn.title = "Change your password";
   changePasswordModal.classList.remove("open"); reassignModal.classList.remove("open"); stageRequestModal.classList.remove("open");
   appScreen.classList.remove("active"); loginScreen.classList.add("active");
   toast("Logged out", "info");
 });
 
 document.getElementById("changePasswordBtn").addEventListener("click", () => {
+  if (!canUserChangePassword(currentUser?.email)) {
+    toast("Change Password is disabled for your account by Admin", "error");
+    return;
+  }
   changePasswordForm.reset(); passwordModalError.textContent = ""; changePasswordModal.classList.add("open"); currentPasswordInput.focus();
 });
 document.getElementById("cancelPasswordBtn").addEventListener("click", () => {
@@ -3711,6 +3797,10 @@ changePasswordModal.addEventListener("click", (e) => { if (e.target === changePa
 changePasswordForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   passwordModalError.textContent = "";
+  if (!canUserChangePassword(currentUser?.email)) {
+    passwordModalError.textContent = "Change Password is disabled by Admin.";
+    return;
+  }
   const currentPassword = currentPasswordInput.value;
   const newPassword = newPasswordInput.value;
   const confirmPassword = confirmPasswordInput.value;
@@ -3729,7 +3819,15 @@ changePasswordForm.addEventListener("submit", async (e) => {
 });
 
 async function showApp(user, skipExpiryCheck = false) {
-  const { data: profile } = await supabaseClient.from("profiles").select("role, login_valid_until").eq("id", user.id).maybeSingle();
+  let profile = null;
+  let profRes = await supabaseClient.from("profiles").select("role, login_valid_until, can_change_password").eq("id", user.id).maybeSingle();
+  if (profRes.error) {
+    passwordPermColumnMissing = true;
+    profRes = await supabaseClient.from("profiles").select("role, login_valid_until").eq("id", user.id).maybeSingle();
+  } else {
+    passwordPermColumnMissing = false;
+  }
+  profile = profRes.data;
   const resolvedRole = profile?.role || "salesperson";
   const isUserAdmin = isAdminEmail(user.email) || String(resolvedRole).trim().toLowerCase() === "admin";
 
@@ -3755,9 +3853,13 @@ async function showApp(user, skipExpiryCheck = false) {
     const validUntil = profile?.login_valid_until ? String(profile.login_valid_until).slice(0, 10) : await getUserLoginValidUntil(user);
     if (validUntil) { loginValidUntilBadge.style.display = "inline-block"; loginValidUntilBadge.textContent = `Valid until: ${fmtDate(validUntil)}`; }
     else loginValidUntilBadge.style.display = "none";
+    const canPwd = typeof profile?.can_change_password === "boolean" ? profile.can_change_password : await getUserCanChangePassword(user);
+    supabasePasswordPermByEmail[normEmail(user.email)] = canPwd;
   } else {
     loginValidUntilBadge.style.display = "none";
+    supabasePasswordPermByEmail[normEmail(user.email)] = true;
   }
+  applyChangePasswordButtonState();
 
   addClientTabBtn.style.display = admin ? "inline-block" : "none";
   colPermTabBtn.style.display = admin ? "inline-block" : "none";
@@ -4567,9 +4669,11 @@ function renderAdminSeparateLoginTables(allClients) {
       `<th data-col="select_lead" style="width:36px;text-align:center;">Sel</th>` +
       ALL_CLIENT_COLUMNS.map(col => `<th data-col="${escapeHtml(col.key)}">${escapeHtml(col.label)}</th>`).join("");
 
+    const pwdAllowed = canUserChangePassword(loginEmail);
     const validityControl = isAdminEmail(loginEmail)
       ? `<span class="login-table-section-meta">Admin Login</span>`
       : `<div class="login-validity-bar">
+           <button type="button" class="pwd-perm-toggle-btn ${pwdAllowed ? "enabled" : "disabled"}" data-pwd-toggle-email="${escapeHtml(loginEmail)}" data-pwd-enabled="${pwdAllowed ? "1" : "0"}">${pwdAllowed ? "🔑 Change Password: Enabled" : "🔒 Change Password: Disabled"}</button>
            <label style="font-size:12px;font-weight:600;color:#52321c;">Login Valid Until:</label>
            <input type="date" class="login-validity-date-input" data-validity-email="${escapeHtml(loginEmail)}" value="${escapeHtml(supabaseLoginValidityByEmail[loginEmail] || "")}" />
            <button type="button" class="login-validity-save-btn" data-save-validity-email="${escapeHtml(loginEmail)}">💾 Save Validity</button>
@@ -4593,6 +4697,14 @@ function renderAdminSeparateLoginTables(allClients) {
       </div>
     </div>`;
   }).join("");
+
+  adminLoginTablesContainer.querySelectorAll(".pwd-perm-toggle-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const email = normEmail(btn.dataset.pwdToggleEmail);
+      const currentlyEnabled = btn.dataset.pwdEnabled === "1";
+      await saveAdminPasswordPermissionForEmail(email, !currentlyEnabled);
+    });
+  });
 
   adminLoginTablesContainer.querySelectorAll(".login-validity-save-btn").forEach(btn => {
     btn.addEventListener("click", async () => {
@@ -4698,52 +4810,46 @@ async function copyClientToUser(id) {
   const targetEmails = targetInput.split(",").map(normEmail).filter(Boolean);
   if (!targetEmails.length) return;
   const { error } = await supabaseClient.from("clients").insert([{
-    ...c, id: undefined, company: (c.company || "") + " (Copy)", approved: false, approved_by_users: [], user_approvals: {}, user_overrides: {}, remark_log: {},
-    assigned_to: targetEmails[0], assigned_owners: targetEmails, created_by: currentUser.email, created_at: new Date().toISOString(), hidden_for: []
+    company: c.company, contact: c.contact, phone: c.phone, email: c.email,
+    client_name: c.client_name, client_location: c.client_location, client_address: c.client_address,
+    project_id: c.project_id, project_name: c.project_name, project_location: c.project_location, project_address: c.project_address,
+    builder_name: c.builder_name, architect: c.architect, other_contact: c.other_contact,
+    ad_door: c.ad_door, lifts: c.lifts, generators: c.generators, tiles: c.tiles, wooden_flooring: c.wooden_flooring,
+    bottom_rate: c.bottom_rate, fees_accepted: c.fees_accepted,
+    done_stage: c.done_stage, todo_stage: c.todo_stage, followup_date: c.followup_date, remark: c.remark, remark_log: {}, notes: c.notes,
+    created_by: normEmail(currentUser.email), assigned_to: targetEmails[0], assigned_owners: targetEmails,
+    approved: false, approved_by_users: [], user_approvals: {}, user_overrides: {}, hidden_for: []
   }]);
   if (error) { toast("Copy failed: " + error.message, "error"); return; }
-  toast("Copied ✓", "success"); await refreshAll();
-}
-
-exportExcelBtn.addEventListener("click", () => {
-  const filtered = getFilteredClients();
-  if (!filtered.length || filtered.some(c => getRowStatusKey(c) === "pending")) return;
-  const viewerEmail = normEmail(currentUser?.email);
-  const rows = filtered.map(c => {
-    const eff = getEffectiveClientForLogin(c, viewerEmail);
-    return { "Date Added": fmtDate(eff.created_at), "Stage": eff.done_stage || "", "To-Do": eff.todo_stage || todoForStage(eff.done_stage) || "", "Client Name": eff.client_name || "", "Project Name": eff.project_name || "", "Status": getRowStatusLabel(c, viewerEmail) };
-  });
-  const ws = XLSX.utils.json_to_sheet(rows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "SRM Clients");
-  XLSX.writeFile(wb, `SRM_Doors_Clients_${getTodayIsoDate()}.xlsx`);
-});
-
-function openEmail(id, loginCtx = null) {
-  const c = currentClients.find(x => String(x.id) === String(id));
-  const eff = c ? getEffectiveClientForLogin(c, loginCtx) : null;
-  const emailVal = c ? getVisibleColumnValue(c, "email", "", loginCtx) : "";
-  if (!c || !emailVal || emailVal === "—") return;
-  const tpl = emailForStage(eff.done_stage || "");
-  const bodyText = fillTemplate(tpl, c, loginCtx);
-  const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(emailVal)}&su=${encodeURIComponent("SRM Doors — " + (eff.done_stage || "Update"))}&body=${encodeURIComponent(bodyText)}`;
-  openExternalOrFallback(url, "Open Gmail Compose", bodyText);
+  toast(`Copied to ${targetEmails.join(", ")} ✓`, "success");
+  await refreshAll();
 }
 
 function openWhatsApp(id, loginCtx = null) {
-  const c = currentClients.find(x => String(x.id) === String(id));
+  const c = currentClients.find(x => x.id === id);
   if (!c) return;
   const eff = getEffectiveClientForLogin(c, loginCtx);
-  const rawPhone = getVisibleColumnValue(c, "phone", "", loginCtx) || getVisibleColumnValue(c, "other_contact", "", loginCtx);
-  if (!rawPhone || rawPhone === "—") return;
-  let phone = String(rawPhone).replace(/\D/g, "");
-  if (phone.length === 10) phone = "91" + phone;
-  const msgText = fillTemplate(waForStage(eff.done_stage || ""), c, loginCtx);
-  const url = `https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(msgText)}`;
-  openExternalOrFallback(url, "Open WhatsApp Web", msgText);
+  const rawPhone = canViewRestrictedColumn(eff, "phone", loginCtx) ? (eff.phone || eff.other_contact || "") : (canViewRestrictedColumn(eff, "other_contact", loginCtx) ? (eff.other_contact || "") : "");
+  const phone = rawPhone.replace(/\D/g, "");
+  if (!phone) { toast("No phone number available", "error"); return; }
+  const text = fillTemplate(waForStage(eff.done_stage), c, loginCtx);
+  const url = `https://wa.me/${phone.length === 10 ? "91" + phone : phone}?text=${encodeURIComponent(text)}`;
+  openExternalOrFallback(url, "Open WhatsApp", text);
+}
+function openEmail(id, loginCtx = null) {
+  const c = currentClients.find(x => x.id === id);
+  if (!c) return;
+  const eff = getEffectiveClientForLogin(c, loginCtx);
+  const to = canViewRestrictedColumn(eff, "email", loginCtx) ? (eff.email || "") : "";
+  if (!to) { toast("No email available", "error"); return; }
+  const body = fillTemplate(emailForStage(eff.done_stage), c, loginCtx);
+  const subject = `SRM Doors — ${eff.project_name || eff.company || "Update"} (${eff.done_stage || ""})`;
+  const url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  openExternalOrFallback(url, "Open Email Client", `To: ${to}\nSubject: ${subject}\n\n${body}`);
 }
 
 function loadForEdit(id) {
+  if (!isAdminUser()) { toast("Only admin can edit clients", "error"); return; }
   const c = currentClients.find(x => x.id === id);
   if (!c) return;
   document.getElementById("clientId").value = c.id;
@@ -4771,56 +4877,51 @@ function loadForEdit(id) {
   setCustomColumnFormValues(c);
   document.getElementById("doneStage").value = c.done_stage || "";
   document.getElementById("todoStage").value = c.todo_stage || todoForStage(c.done_stage) || "";
-  document.getElementById("followupDate").value = c.followup_date ? String(c.followup_date).slice(0, 10) : "";
+  document.getElementById("followupDate").value = c.followup_date || "";
   document.getElementById("remarkInput").value = c.remark || "";
   document.getElementById("notes").value = c.notes || "";
-  if (isAdminUser()) renderOwnerChecklist(formOwnersChecklist, getAssignedOwners(c));
+  renderOwnerChecklist(formOwnersChecklist, getAssignedOwners(c));
   formLoginValidUntil.value = "";
   const logs = parseRemarkLog(c.remark_log, currentUser?.email);
   const logWrap = document.getElementById("remarkLogWrap");
   const logBox = document.getElementById("remarkLogHistory");
-  if (logs.length) {
-    logWrap.style.display = "block";
-    logBox.innerHTML = logs.slice().reverse().map(i => `<div class="remark-history-item"><div class="remark-history-meta">${escapeHtml(fmtDateTime(i.at))} • ${escapeHtml(i.by || "")}</div><div>${escapeHtml(i.text || "")}</div></div>`).join("");
-  } else { logWrap.style.display = "none"; logBox.innerHTML = ""; }
+  if (logs.length) { logWrap.style.display = "block"; logBox.innerHTML = logs.slice().reverse().map(l => `<div class="remark-history-item"><div>${escapeHtml(l.text || "")}</div><div class="remark-history-meta">${escapeHtml(fmtDateTime(l.at))} • ${escapeHtml(l.by || "")}</div></div>`).join(""); }
+  else { logWrap.style.display = "none"; logBox.innerHTML = ""; }
+  syncAdminOnlyFormFields(); syncFormDeleteButtonVisibility();
   document.getElementById("formTitle").textContent = "✏ Edit Client / Project";
-  syncAdminOnlyFormFields(); syncFormDeleteButtonVisibility(); activateTab("addClient");
+  activateTab("addClient");
 }
 
-document.getElementById("cancelEdit").addEventListener("click", () => { resetForm(); activateTab("clients"); });
-
-formDeleteBtn.addEventListener("click", async () => {
-  if (!isAdminUser()) return;
-  const id = document.getElementById("clientId").value;
-  if (!id) return;
-  await deleteClient(id);
-  resetForm();
-  activateTab("clients");
-});
-
-function resetForm() {
-  clientForm.reset(); document.getElementById("clientId").value = ""; setCustomColumnFormValues(null);
-  document.getElementById("remarkLogWrap").style.display = "none"; document.getElementById("remarkLogHistory").innerHTML = "";
-  document.getElementById("formTitle").textContent = "➕ Add New Client / Project"; document.getElementById("formMsg").textContent = "";
-  if (isAdminUser()) renderOwnerChecklist(formOwnersChecklist, [currentUser.email]);
-  formLoginValidUntil.value = ""; syncAdminOnlyFormFields(); syncFormDeleteButtonVisibility();
+async function deleteClient(id) {
+  if (!isAdminUser()) { toast("Only admin can delete clients", "error"); return; }
+  const ok = await siteConfirm("Delete this client permanently?", { title: "Delete Client", okText: "🗑 Delete", danger: true });
+  if (!ok) return;
+  const { error } = await supabaseClient.from("clients").delete().eq("id", id);
+  if (error) { toast("Delete failed: " + error.message, "error"); return; }
+  toast("Deleted ✓", "success");
+  if (String(document.getElementById("clientId").value) === String(id)) resetForm();
+  await refreshAll();
 }
+formDeleteBtn.addEventListener("click", async () => { const id = document.getElementById("clientId").value; if (id) await deleteClient(id); });
 
 clientForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const admin = isAdminUser();
+  if (!isAdminUser()) { toast("Only admin can add or edit clients", "error"); return; }
   const id = document.getElementById("clientId").value;
-  const stage = stageSelect.value;
-  const todo = todoSelect.value || todoForStage(stage) || "";
-  const remarkText = document.getElementById("remarkInput").value.trim();
   const existing = id ? currentClients.find(x => String(x.id) === String(id)) : null;
-  const actorEmail = normEmail(currentUser?.email);
-  const nextLog = existing ? parseRemarkLog(existing.remark_log, actorEmail).slice() : [];
-  if (remarkText && (!existing || remarkText !== (existing.remark || ""))) nextLog.push({ text: remarkText, by: actorEmail, at: new Date().toISOString() });
-
-  const selectedOwners = admin ? getCheckedOwnersFromContainer(formOwnersChecklist) : [actorEmail];
-  const ownersList = selectedOwners.length ? selectedOwners : [actorEmail];
-
+  const stage = document.getElementById("doneStage").value;
+  const remarkVal = document.getElementById("remarkInput").value.trim();
+  const selectedOwners = getCheckedOwnersFromContainer(formOwnersChecklist);
+  const owners = selectedOwners.length ? selectedOwners : [normEmail(currentUser.email)];
+  const actorEmail = normEmail(currentUser.email);
+  const remarkMap = existing ? normalizeRemarkLogMap(existing.remark_log) : {};
+  if (remarkVal && remarkVal !== (existing?.remark || "")) {
+    const arr = (remarkMap[actorEmail] || []).slice();
+    arr.push({ text: remarkVal, by: actorEmail, at: new Date().toISOString() });
+    remarkMap[actorEmail] = arr;
+  }
+  const bottomRateVal = document.getElementById("bottomRate").value.trim();
+  const feesAcceptedVal = document.getElementById("feesAccepted").value.trim();
   const payload = {
     company: document.getElementById("companyName").value.trim(),
     contact: document.getElementById("contactPerson").value.trim(),
@@ -4836,58 +4937,89 @@ clientForm.addEventListener("submit", async (e) => {
     project_address: document.getElementById("projectAddress").value.trim(),
     builder_name: document.getElementById("builderName").value.trim(),
     architect: document.getElementById("architect").value.trim(),
-    done_stage: stage, todo_stage: todo,
+    ad_door: document.getElementById("adDoor").value.trim(),
+    lifts: document.getElementById("lifts").value.trim(),
+    generators: document.getElementById("generators").value.trim(),
+    tiles: document.getElementById("tiles").value.trim(),
+    wooden_flooring: document.getElementById("woodenFlooring").value.trim(),
+    bottom_rate: bottomRateVal === "" ? null : Number(bottomRateVal),
+    fees_accepted: feesAcceptedVal === "" ? null : Number(feesAcceptedVal),
+    ...readCustomColumnFormValues(),
+    done_stage: stage,
+    todo_stage: document.getElementById("todoStage").value || todoForStage(stage),
     followup_date: document.getElementById("followupDate").value || null,
-    remark: remarkText,
-    remark_log: existing ? { ...normalizeRemarkLogMap(existing.remark_log), [actorEmail]: nextLog } : { [actorEmail]: nextLog },
+    remark: remarkVal,
+    remark_log: remarkMap,
     notes: document.getElementById("notes").value.trim(),
-    assigned_to: ownersList[0], assigned_owners: ownersList,
+    assigned_to: owners[0],
+    assigned_owners: owners,
     updated_at: new Date().toISOString()
   };
-  if (admin) {
-    payload.ad_door = document.getElementById("adDoor").value.trim();
-    payload.lifts = document.getElementById("lifts").value.trim();
-    payload.generators = document.getElementById("generators").value.trim();
-    payload.tiles = document.getElementById("tiles").value.trim();
-    payload.wooden_flooring = document.getElementById("woodenFlooring").value.trim();
-    payload.bottom_rate = document.getElementById("bottomRate").value.trim() === "" ? null : Number(document.getElementById("bottomRate").value);
-    payload.fees_accepted = document.getElementById("feesAccepted").value.trim() === "" ? null : Number(document.getElementById("feesAccepted").value);
-    Object.assign(payload, readCustomColumnFormValues());
-  }
-
-  let res;
-  if (id) res = await supabaseClient.from("clients").update(payload).eq("id", id).select("*").maybeSingle();
-  else res = await supabaseClient.from("clients").insert([{ ...payload, created_by: currentUser.email, created_at: new Date().toISOString(), hidden_for: [], approved: false, approved_by_users: [], user_approvals: {}, user_overrides: {} }]).select("*").maybeSingle();
-  if (res.error) { document.getElementById("formMsg").textContent = res.error.message; return; }
-  if (admin && formLoginValidUntil.value) await setOwnersLoginValidUntil(ownersList, formLoginValidUntil.value);
+  let error = null;
+  if (id) ({ error } = await supabaseClient.from("clients").update(payload).eq("id", id));
+  else ({ error } = await supabaseClient.from("clients").insert([{ ...payload, created_by: actorEmail, approved: false, approved_by_users: [], user_approvals: {}, user_overrides: {}, hidden_for: [] }]));
+  if (error) { document.getElementById("formMsg").textContent = error.message; return; }
+  if (formLoginValidUntil.value) await setOwnersLoginValidUntil(owners, formLoginValidUntil.value);
   toast(id ? "Client updated ✓" : "Client added ✓", "success");
   resetForm(); await refreshAll(); activateTab("clients");
 });
 
-async function deleteClient(id) {
-  if (!isAdminUser()) return;
-  const ok = await siteConfirm("Delete this client permanently?", { title: "Delete Client", okText: "🗑 Delete", danger: true });
-  if (!ok) return;
-  const { error } = await supabaseClient.from("clients").delete().eq("id", id);
-  if (error) { toast("Delete failed: " + error.message, "error"); return; }
-  toast("Deleted ✓", "success"); await refreshAll();
+function resetForm() {
+  clientForm.reset(); document.getElementById("clientId").value = "";
+  setCustomColumnFormValues(null); document.getElementById("remarkLogWrap").style.display = "none";
+  document.getElementById("formTitle").textContent = "➕ Add New Client / Project";
+  document.getElementById("formMsg").textContent = "";
+  if (isAdminUser()) renderOwnerChecklist(formOwnersChecklist, [currentUser.email]);
+  formLoginValidUntil.value = ""; syncAdminOnlyFormFields(); syncFormDeleteButtonVisibility();
 }
+document.getElementById("cancelEdit").addEventListener("click", () => { resetForm(); activateTab("clients"); });
 
-/* ============ MANAGE STAGES (STRICTLY PER-USER + DRAG-AND-DROP) ============ */
-let draggedStageRowIndex = null;
+/* ============ EXCEL EXPORT ============ */
+exportExcelBtn.addEventListener("click", () => {
+  const rows = getFilteredClients();
+  if (rows.some(c => getRowStatusKey(c) === "pending")) { toast("Resolve all Pending rows before exporting.", "error"); return; }
+  const data = rows.map(c => {
+    const eff = getEffectiveClientForLogin(c);
+    const out = {};
+    ALL_CLIENT_COLUMNS.forEach(col => {
+      if (col.key === "actions") return;
+      if (col.key === "approved") out[col.label] = getRowStatusLabel(c);
+      else if (col.key === "assigned_to") out[col.label] = formatOwnersDisplay(c);
+      else if (col.key === "remark_log") out[col.label] = formatRemarkLogSummary(c);
+      else if (col.key === "created_at" || col.key === "followup_date") out[col.label] = canViewRestrictedColumn(eff, col.key) ? fmtDate(eff[col.key]) : "—";
+      else out[col.label] = getVisibleColumnValue(c, col.key, "");
+    });
+    return out;
+  });
+  const ws = XLSX.utils.json_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Clients");
+  XLSX.writeFile(wb, `SRM_Doors_Clients_${getTodayIsoDate()}.xlsx`);
+  toast("Excel downloaded ✓", "success");
+});
 
-function syncStageMapFromDom() {
-  const rows = [...document.querySelectorAll("#stageManageTable tbody tr")];
-  stageMap = rows.map((tr, idx) => {
-    const existing = stageMap[idx] || {};
+/* ============ MANAGE STAGES (STRICTLY PER-USER + DRAG & DROP + ADMIN-ONLY MUTATIONS) ============ */
+let draggedStageIndex = null;
+
+function readStageRowsFromDOM() {
+  const trs = [...document.querySelectorAll("#stageManageTable tbody tr")];
+  return trs.map((tr, idx) => {
+    const rawId = tr.dataset.rowId || "";
+    const existing = stageById[rawId] || stageMap[idx] || {};
+    const stageVal = tr.querySelector(".st-name")?.value.trim() || "";
+    const todoVal = tr.querySelector(".st-todo")?.value.trim() || "";
+    const grpVal = tr.querySelector(".st-grp")?.value || "active";
+    const waVal = tr.querySelector(".st-wa")?.value ?? FALLBACK_WA_TPL;
+    const emailVal = tr.querySelector(".st-email")?.value ?? FALLBACK_EMAIL_TPL;
     return {
       ...existing,
+      id: rawId || existing.id,
       user_id: activeStageTargetUserId || currentUser?.id,
-      stage: tr.querySelector(".st-name")?.value.trim() || "",
-      todo: tr.querySelector(".st-todo")?.value.trim() || "",
-      grp: tr.querySelector(".st-grp")?.value || "active",
-      wa_template: tr.querySelector(".st-wa")?.value ?? FALLBACK_WA_TPL,
-      email_template: tr.querySelector(".st-email")?.value ?? FALLBACK_EMAIL_TPL,
+      stage: stageVal,
+      todo: todoVal,
+      grp: grpVal,
+      wa_template: waVal,
+      email_template: emailVal,
       sort_order: (idx + 1) * 10
     };
   });
@@ -4896,122 +5028,156 @@ function syncStageMapFromDom() {
 function renderStageManageTable() {
   const admin = isAdminUser();
   const tbody = document.querySelector("#stageManageTable tbody");
-  if (!stageMap.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-row">No stages found for this user.</td></tr>`;
-    return;
-  }
-  tbody.innerHTML = stageMap.map((r, idx) => `
-    <tr data-row-idx="${idx}" draggable="${admin ? "true" : "false"}">
-      <td class="drag-handle-cell ${admin ? "" : "disabled-drag"}" title="${admin ? "Drag to reorder" : "Admin only"}">⋮⋮</td>
-      <td style="text-align:center;font-weight:700;color:#6b5d52;">${idx + 1}</td>
-      <td><input class="st-name" type="text" value="${escapeHtml(r.stage)}" ${admin ? "" : "readonly"} /></td>
-      <td><input class="st-todo" type="text" value="${escapeHtml(r.todo || "")}" ${admin ? "" : "readonly"} /></td>
+  tbody.innerHTML = stageMap.map((r, i) => `
+    <tr data-row-id="${escapeHtml(r.id ?? "")}" data-index="${i}" draggable="${admin ? "true" : "false"}">
+      <td class="drag-handle-cell ${admin ? "" : "disabled-drag"}" title="${admin ? "Drag to reorder" : "Only Admin can reorder stages"}">⋮⋮</td>
+      <td style="text-align:center;color:#777;font-weight:700;">${i + 1}</td>
+      <td><input type="text" class="st-name" value="${escapeHtml(r.stage)}" ${admin ? "" : "readonly"} /></td>
+      <td><input type="text" class="st-todo" value="${escapeHtml(r.todo || "")}" ${admin ? "" : "readonly"} /></td>
       <td><select class="st-grp" ${admin ? "" : "disabled"}><option value="active" ${r.grp === "active" ? "selected" : ""}>Active</option><option value="dead" ${r.grp === "dead" ? "selected" : ""}>Dead</option></select></td>
       <td><textarea class="st-wa" ${admin ? "" : "readonly"}>${escapeHtml(r.wa_template ?? FALLBACK_WA_TPL)}</textarea></td>
       <td><textarea class="st-email" ${admin ? "" : "readonly"}>${escapeHtml(r.email_template ?? FALLBACK_EMAIL_TPL)}</textarea></td>
-      <td>${admin
-        ? `<button type="button" class="row-save" data-idx="${idx}">Save</button><button type="button" class="row-delete" data-idx="${idx}">Delete</button>`
-        : `<button type="button" class="stage-req-btn req-edit-stage-btn" data-idx="${idx}">📩 Request Edit</button>`}</td>
+      <td style="white-space:nowrap;">
+        ${admin
+          ? `<button type="button" class="row-save" data-idx="${i}">Save</button><button type="button" class="row-delete" data-idx="${i}">Delete</button>`
+          : `<button type="button" class="stage-req-btn req-edit-stage-btn" data-idx="${i}">📩 Request Edit</button>`}
+      </td>
     </tr>`).join("");
 
-  if (!admin) {
-    tbody.querySelectorAll(".req-edit-stage-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const idx = Number(btn.dataset.idx);
-        openStageRequestModal("edit", stageMap[idx] || null);
-      });
-    });
-    return;
+  if (admin) {
+    tbody.querySelectorAll(".row-save").forEach(b => b.addEventListener("click", () => saveStageRow(Number(b.dataset.idx))));
+    tbody.querySelectorAll(".row-delete").forEach(b => b.addEventListener("click", () => deleteStageRow(Number(b.dataset.idx))));
+    bindStageDragAndDrop(tbody);
+  } else {
+    tbody.querySelectorAll(".req-edit-stage-btn").forEach(b => b.addEventListener("click", () => {
+      const idx = Number(b.dataset.idx);
+      const currentDomRows = readStageRowsFromDOM();
+      openStageRequestModal("edit", currentDomRows[idx] || stageMap[idx]);
+    }));
   }
+}
 
-  tbody.querySelectorAll(".row-save").forEach(b => b.addEventListener("click", () => saveStageRow(Number(b.dataset.idx))));
-  tbody.querySelectorAll(".row-delete").forEach(b => b.addEventListener("click", () => deleteStageRow(Number(b.dataset.idx))));
-
-  tbody.querySelectorAll("tr").forEach(tr => {
+function bindStageDragAndDrop(tbody) {
+  const rows = [...tbody.querySelectorAll("tr")];
+  rows.forEach((tr) => {
     tr.addEventListener("dragstart", (e) => {
-      draggedStageRowIndex = Number(tr.dataset.rowIdx);
+      draggedStageIndex = Number(tr.dataset.index);
       tr.classList.add("dragging-row");
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", String(draggedStageRowIndex));
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", String(draggedStageIndex));
+      }
     });
+
     tr.addEventListener("dragover", (e) => {
       e.preventDefault();
-      const targetIdx = Number(tr.dataset.rowIdx);
-      if (draggedStageRowIndex === null || draggedStageRowIndex === targetIdx) return;
-      tbody.querySelectorAll("tr").forEach(row => row.classList.remove("drag-over-top", "drag-over-bottom"));
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
       const rect = tr.getBoundingClientRect();
-      tr.classList.add(e.clientY < rect.top + rect.height / 2 ? "drag-over-top" : "drag-over-bottom");
+      const before = (e.clientY - rect.top) < rect.height / 2;
+      rows.forEach(r => r.classList.remove("drag-over-top", "drag-over-bottom"));
+      tr.classList.add(before ? "drag-over-top" : "drag-over-bottom");
     });
-    tr.addEventListener("dragleave", () => tr.classList.remove("drag-over-top", "drag-over-bottom"));
+
+    tr.addEventListener("dragleave", () => {
+      tr.classList.remove("drag-over-top", "drag-over-bottom");
+    });
+
     tr.addEventListener("drop", async (e) => {
       e.preventDefault();
-      const fromIdx = draggedStageRowIndex;
-      const toIdx = Number(tr.dataset.rowIdx);
-      tbody.querySelectorAll("tr").forEach(row => row.classList.remove("dragging-row", "drag-over-top", "drag-over-bottom"));
-      draggedStageRowIndex = null;
-      if (fromIdx === null || Number.isNaN(toIdx) || fromIdx === toIdx) return;
-      syncStageMapFromDom();
-      const [moved] = stageMap.splice(fromIdx, 1);
-      stageMap.splice(toIdx, 0, moved);
-      stageMap.forEach((row, i) => { row.sort_order = (i + 1) * 10; });
+      rows.forEach(r => r.classList.remove("drag-over-top", "drag-over-bottom", "dragging-row"));
+      const fromIdx = draggedStageIndex !== null ? draggedStageIndex : Number(e.dataTransfer?.getData("text/plain"));
+      const toIdx = Number(tr.dataset.index);
+      draggedStageIndex = null;
+      if (Number.isNaN(fromIdx) || Number.isNaN(toIdx) || fromIdx === toIdx) return;
+
+      const domRows = readStageRowsFromDOM();
+      const [moved] = domRows.splice(fromIdx, 1);
+      domRows.splice(toIdx, 0, moved);
+      stageMap = domRows.map((r, i) => ({ ...r, sort_order: (i + 1) * 10 }));
       rebuildStageLookupMaps(stageMap);
-      populateStageDropdowns();
       renderStageManageTable();
-      await persistStageOrderAndRows();
+      await persistStageOrderToSupabase();
     });
+
     tr.addEventListener("dragend", () => {
-      draggedStageRowIndex = null;
-      tbody.querySelectorAll("tr").forEach(row => row.classList.remove("dragging-row", "drag-over-top", "drag-over-bottom"));
+      draggedStageIndex = null;
+      rows.forEach(r => r.classList.remove("dragging-row", "drag-over-top", "drag-over-bottom"));
     });
   });
 }
 
-async function persistStageOrderAndRows() {
-  if (!isAdminUser()) return false;
+async function persistStageOrderToSupabase() {
+  if (!isAdminUser()) return;
   const targetUserId = activeStageTargetUserId || currentUser?.id;
-  if (!targetUserId) return false;
+  if (!targetUserId) return;
+
+  if (isUsingFallbackStages || stageMap.some(r => r._isDraft || String(r.id || "").startsWith("draft_"))) {
+    await saveAllStages(true);
+    return;
+  }
 
   for (let i = 0; i < stageMap.length; i++) {
-    const row = stageMap[i];
+    const r = stageMap[i];
     const sortOrder = (i + 1) * 10;
-    if (row._isDraft || String(row.id || "").startsWith("draft_")) {
-      const { data, error } = await supabaseClient
-        .from("stage_map")
-        .insert([{
-          user_id: targetUserId,
-          stage: row.stage,
-          todo: row.todo,
-          grp: row.grp || "active",
-          wa_template: row.wa_template ?? FALLBACK_WA_TPL,
-          email_template: row.email_template ?? FALLBACK_EMAIL_TPL,
-          sort_order: sortOrder
-        }])
-        .select("*")
-        .maybeSingle();
-      if (error) { toast("Save failed: " + error.message, "error"); return false; }
-      if (data) stageMap[i] = data;
-    } else {
-      const { error } = await supabaseClient
-        .from("stage_map")
-        .update({
-          stage: row.stage,
-          todo: row.todo,
-          grp: row.grp || "active",
-          wa_template: row.wa_template ?? FALLBACK_WA_TPL,
-          email_template: row.email_template ?? FALLBACK_EMAIL_TPL,
-          sort_order: sortOrder
-        })
-        .eq("id", row.id)
-        .eq("user_id", targetUserId);
-      if (error) { toast("Reorder save failed: " + error.message, "error"); return false; }
-      row.sort_order = sortOrder;
+    const { error } = await supabaseClient
+      .from("stage_map")
+      .update({ sort_order: sortOrder })
+      .eq("id", r.id)
+      .eq("user_id", targetUserId);
+    if (error) {
+      toast("Failed to save stage order: " + error.message, "error");
+      return;
     }
   }
-  isUsingFallbackStages = false;
-  rebuildStageLookupMaps(stageMap);
+  populateStageDropdowns();
   renderDashboard(currentClients);
-  toast("Stage order & templates saved for user ✓", "success");
-  return true;
+  toast("Stage order saved ✓", "success");
+}
+
+async function saveStageRow(idx) {
+  if (!isAdminUser()) { toast("Only Admin can edit stages", "error"); return; }
+  const targetUserId = activeStageTargetUserId || currentUser?.id;
+  const domRows = readStageRowsFromDOM();
+  const r = domRows[idx];
+  if (!r || !r.stage) { toast("Stage name is required", "error"); return; }
+
+  if (r._isDraft || String(r.id || "").startsWith("draft_")) {
+    await saveAllStages(false);
+    return;
+  }
+
+  const { error } = await supabaseClient
+    .from("stage_map")
+    .update({
+      stage: r.stage,
+      todo: r.todo,
+      grp: r.grp,
+      wa_template: r.wa_template,
+      email_template: r.email_template,
+      sort_order: r.sort_order
+    })
+    .eq("id", r.id)
+    .eq("user_id", targetUserId);
+
+  if (error) { toast("Save failed: " + error.message, "error"); return; }
+  toast("Stage & templates saved ✓", "success");
+  await loadStageMap(targetUserId);
+}
+
+async function deleteStageRow(idx) {
+  if (!isAdminUser()) { toast("Only Admin can delete stages", "error"); return; }
+  const targetUserId = activeStageTargetUserId || currentUser?.id;
+  const r = stageMap[idx];
+  if (!r) return;
+  const ok = await siteConfirm(`Delete stage "${r.stage}"?`, { title: "Delete Stage", okText: "Delete", danger: true });
+  if (!ok) return;
+
+  if (!r._isDraft && r.id && !String(r.id).startsWith("draft_")) {
+    const { error } = await supabaseClient.from("stage_map").delete().eq("id", r.id).eq("user_id", targetUserId);
+    if (error) { toast("Delete failed: " + error.message, "error"); return; }
+  }
+  toast("Deleted ✓", "success");
+  await loadStageMap(targetUserId);
 }
 
 document.getElementById("addStageBtn").addEventListener("click", async () => {
@@ -5020,31 +5186,85 @@ document.getElementById("addStageBtn").addEventListener("click", async () => {
   const stage = document.getElementById("newStageName").value.trim();
   const todo = document.getElementById("newStageTodo").value.trim();
   const grp = document.getElementById("newStageGroup").value;
-  if (!stage) return toast("Enter stage name", "error");
-  const nextOrder = (stageMap.length + 1) * 10;
+  if (!stage) { toast("Enter stage name", "error"); return; }
+
+  const maxOrder = stageMap.reduce((m, r, i) => Math.max(m, Number(r.sort_order) || (i + 1) * 10), 0);
   const { error } = await supabaseClient.from("stage_map").insert([{
     user_id: targetUserId,
-    stage, todo, grp,
+    stage,
+    todo,
+    grp,
     wa_template: FALLBACK_WA_TPL,
     email_template: FALLBACK_EMAIL_TPL,
-    sort_order: nextOrder
+    sort_order: maxOrder + 10
   }]);
-  if (error) return toast("Failed: " + error.message, "error");
+  if (error) { toast("Add failed: " + error.message, "error"); return; }
   document.getElementById("newStageName").value = "";
   document.getElementById("newStageTodo").value = "";
   toast("Stage added ✓", "success");
   await loadStageMap(targetUserId);
 });
 
+async function saveAllStages(silent = false) {
+  if (!isAdminUser()) { toast("Only Admin can save stages", "error"); return; }
+  const targetUserId = activeStageTargetUserId || currentUser?.id;
+  if (!targetUserId) return;
+
+  const domRows = readStageRowsFromDOM().filter(r => r.stage);
+  if (isUsingFallbackStages || domRows.some(r => r._isDraft || String(r.id || "").startsWith("draft_"))) {
+    const { error: delErr } = await supabaseClient.from("stage_map").delete().eq("user_id", targetUserId);
+    if (delErr) { toast("Failed to initialize user stages: " + delErr.message, "error"); return; }
+    const insertPayload = domRows.map((r, i) => ({
+      user_id: targetUserId,
+      stage: r.stage,
+      todo: r.todo,
+      grp: r.grp || "active",
+      wa_template: r.wa_template ?? FALLBACK_WA_TPL,
+      email_template: r.email_template ?? FALLBACK_EMAIL_TPL,
+      sort_order: (i + 1) * 10
+    }));
+    const { error: insErr } = await supabaseClient.from("stage_map").insert(insertPayload);
+    if (insErr) { toast("Failed to save stages: " + insErr.message, "error"); return; }
+    if (!silent) toast("All stages & templates saved ✓", "success");
+    await loadStageMap(targetUserId);
+    return;
+  }
+
+  for (let i = 0; i < domRows.length; i++) {
+    const r = domRows[i];
+    const { error } = await supabaseClient
+      .from("stage_map")
+      .update({
+        stage: r.stage,
+        todo: r.todo,
+        grp: r.grp || "active",
+        wa_template: r.wa_template,
+        email_template: r.email_template,
+        sort_order: (i + 1) * 10
+      })
+      .eq("id", r.id)
+      .eq("user_id", targetUserId);
+    if (error) { toast("Save failed: " + error.message, "error"); return; }
+  }
+  if (!silent) toast("All stages & templates saved ✓", "success");
+  await loadStageMap(targetUserId);
+}
+
+document.getElementById("saveAllStagesBtn").addEventListener("click", () => saveAllStages(false));
+
 document.getElementById("resetStageDefaultsBtn").addEventListener("click", async () => {
-  if (!isAdminUser()) return;
+  if (!isAdminUser()) { toast("Only Admin can seed default stages", "error"); return; }
   const targetUserId = activeStageTargetUserId || currentUser?.id;
   const targetEmail = getTargetUserEmailById(targetUserId);
-  const ok = await siteConfirm(`Seed default stages & templates for ${targetEmail}? Existing stages for this user will be replaced.`, { title: "Seed Default Stages", okText: "↺ Seed Defaults", danger: true });
+  const ok = await siteConfirm(`Seed default starter stages & templates for ${targetEmail || "this user"}? This will replace their current stages.`, {
+    title: "Seed Default Stages",
+    okText: "Seed Defaults",
+    danger: true
+  });
   if (!ok) return;
-  const { error: delErr } = await supabaseClient.from("stage_map").delete().eq("user_id", targetUserId);
-  if (delErr) { toast("Failed to clear stages: " + delErr.message, "error"); return; }
-  const rows = DEFAULT_USER_STAGES.map((r, i) => ({
+
+  await supabaseClient.from("stage_map").delete().eq("user_id", targetUserId);
+  const payload = DEFAULT_USER_STAGES.map((r, i) => ({
     user_id: targetUserId,
     stage: r.stage,
     todo: r.todo,
@@ -5053,56 +5273,10 @@ document.getElementById("resetStageDefaultsBtn").addEventListener("click", async
     email_template: FALLBACK_EMAIL_TPL,
     sort_order: (i + 1) * 10
   }));
-  const { error: insErr } = await supabaseClient.from("stage_map").insert(rows);
-  if (insErr) { toast("Failed to seed defaults: " + insErr.message, "error"); return; }
+  const { error } = await supabaseClient.from("stage_map").insert(payload);
+  if (error) { toast("Failed to seed defaults: " + error.message, "error"); return; }
   toast("Default stages seeded ✓", "success");
   await loadStageMap(targetUserId);
-});
-
-async function saveStageRow(idx) {
-  if (!isAdminUser()) return;
-  const targetUserId = activeStageTargetUserId || currentUser?.id;
-  const tr = document.querySelector(`#stageManageTable tbody tr[data-row-idx="${idx}"]`);
-  const row = stageMap[idx];
-  const stage = tr.querySelector(".st-name").value.trim();
-  const todo = tr.querySelector(".st-todo").value.trim();
-  const grp = tr.querySelector(".st-grp").value;
-  const wa_template = tr.querySelector(".st-wa").value;
-  const email_template = tr.querySelector(".st-email").value;
-  const sort_order = (idx + 1) * 10;
-  if (!stage) return toast("Stage name cannot be empty", "error");
-
-  if (row?._isDraft || String(row?.id || "").startsWith("draft_")) {
-    const { error } = await supabaseClient.from("stage_map").insert([{ user_id: targetUserId, stage, todo, grp, wa_template, email_template, sort_order }]);
-    if (error) return toast("Save failed: " + error.message, "error");
-  } else {
-    const { error } = await supabaseClient.from("stage_map").update({ stage, todo, grp, wa_template, email_template, sort_order }).eq("id", row.id).eq("user_id", targetUserId);
-    if (error) return toast("Save failed: " + error.message, "error");
-  }
-  toast("Saved ✓", "success");
-  await loadStageMap(targetUserId);
-}
-
-async function deleteStageRow(idx) {
-  if (!isAdminUser()) return;
-  const targetUserId = activeStageTargetUserId || currentUser?.id;
-  const row = stageMap[idx];
-  if (!row) return;
-  const ok = await siteConfirm(`Delete stage "${row.stage}"?`, { title: "Delete Stage", okText: "🗑 Delete", danger: true });
-  if (!ok) return;
-  if (!row._isDraft && !String(row.id || "").startsWith("draft_")) {
-    const { error } = await supabaseClient.from("stage_map").delete().eq("id", row.id).eq("user_id", targetUserId);
-    if (error) return toast("Delete failed: " + error.message, "error");
-  }
-  toast("Deleted ✓", "success");
-  await loadStageMap(targetUserId);
-}
-
-document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
-  if (!isAdminUser()) return;
-  syncStageMapFromDom();
-  const ok = await persistStageOrderAndRows();
-  if (ok) await loadStageMap(activeStageTargetUserId || currentUser?.id);
 });
 </script>
 </body>
