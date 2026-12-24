@@ -361,6 +361,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .modal-btn-save:hover:not(:disabled) { background: var(--brand-dark); }
 .modal-btn-save:disabled { background: #b8a898; cursor: not-allowed; }
+.modal-btn-danger {
+  background: var(--danger);
+  color: #fff;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 7px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+.modal-btn-danger:hover:not(:disabled) { background: #a31d1d; }
 
 .multi-owner-box {
   border: 1px solid var(--border-strong);
@@ -2018,8 +2029,150 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   </div>
 </div>
 
+<!-- Google Sites-safe Confirm / Prompt Modal (replaces sandbox-blocked confirm() & prompt()) -->
+<div id="siteDialogModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="siteDialogTitle">
+  <div class="modal-card">
+    <h3 id="siteDialogTitle">Confirm Action</h3>
+    <p id="siteDialogMessage" class="modal-sub"></p>
+    <label id="siteDialogInputWrap" class="field-label" style="display:none;">
+      <span id="siteDialogInputLabel">Value</span>
+      <input type="text" id="siteDialogInput" />
+    </label>
+    <div class="modal-actions">
+      <button type="button" id="siteDialogCancelBtn" class="modal-btn-cancel">Cancel</button>
+      <button type="button" id="siteDialogOkBtn" class="modal-btn-save">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- Google Sites-safe Link / Launch Fallback Modal (when window.open is blocked) -->
+<div id="siteLinkModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="siteLinkTitle">
+  <div class="modal-card">
+    <h3 id="siteLinkTitle">Open External Link</h3>
+    <p class="modal-sub">If your browser or Google Sites frame blocked the popup, use the link below or copy the message.</p>
+    <div style="margin-bottom:12px;">
+      <a id="siteLinkAnchor" href="#" target="_blank" rel="noopener noreferrer" class="map-link" style="word-break:break-all;">Open Link</a>
+    </div>
+    <textarea id="siteLinkText" rows="5" readonly style="width:100%;padding:10px;border:1px solid var(--border-strong);border-radius:8px;font-size:12.5px;background:#fdfbf9;"></textarea>
+    <div class="modal-actions">
+      <button type="button" id="siteLinkCopyBtn" class="modal-btn-cancel">Copy Text</button>
+      <button type="button" id="siteLinkCloseBtn" class="modal-btn-save">Close</button>
+    </div>
+  </div>
+</div>
+
 <div id="toastContainer"></div>
 <script>
+/* ============ GOOGLE SITES-SAFE DIALOG & POPUP HELPERS ============ */
+const siteDialogModal = document.getElementById("siteDialogModal");
+const siteDialogTitle = document.getElementById("siteDialogTitle");
+const siteDialogMessage = document.getElementById("siteDialogMessage");
+const siteDialogInputWrap = document.getElementById("siteDialogInputWrap");
+const siteDialogInputLabel = document.getElementById("siteDialogInputLabel");
+const siteDialogInput = document.getElementById("siteDialogInput");
+const siteDialogCancelBtn = document.getElementById("siteDialogCancelBtn");
+const siteDialogOkBtn = document.getElementById("siteDialogOkBtn");
+
+function siteConfirm(message, opts = {}) {
+  return new Promise((resolve) => {
+    siteDialogTitle.textContent = opts.title || "Confirm Action";
+    siteDialogMessage.textContent = message;
+    siteDialogInputWrap.style.display = "none";
+    siteDialogOkBtn.textContent = opts.okText || "Confirm";
+    siteDialogOkBtn.className = opts.danger ? "modal-btn-danger" : "modal-btn-save";
+    siteDialogModal.classList.add("open");
+    siteDialogOkBtn.focus();
+
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      siteDialogModal.classList.remove("open");
+      siteDialogOkBtn.removeEventListener("click", onOk);
+      siteDialogCancelBtn.removeEventListener("click", onCancel);
+      siteDialogModal.removeEventListener("click", onBackdrop);
+      resolve(val);
+    };
+    const onOk = () => finish(true);
+    const onCancel = () => finish(false);
+    const onBackdrop = (e) => { if (e.target === siteDialogModal) finish(false); };
+
+    siteDialogOkBtn.addEventListener("click", onOk);
+    siteDialogCancelBtn.addEventListener("click", onCancel);
+    siteDialogModal.addEventListener("click", onBackdrop);
+  });
+}
+
+function sitePrompt(message, defaultValue = "", opts = {}) {
+  return new Promise((resolve) => {
+    siteDialogTitle.textContent = opts.title || "Enter Value";
+    siteDialogMessage.textContent = message;
+    siteDialogInputLabel.textContent = opts.label || "Value";
+    siteDialogInput.value = defaultValue;
+    siteDialogInputWrap.style.display = "flex";
+    siteDialogOkBtn.textContent = opts.okText || "OK";
+    siteDialogOkBtn.className = "modal-btn-save";
+    siteDialogModal.classList.add("open");
+    siteDialogInput.focus();
+    siteDialogInput.select();
+
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      siteDialogModal.classList.remove("open");
+      siteDialogOkBtn.removeEventListener("click", onOk);
+      siteDialogCancelBtn.removeEventListener("click", onCancel);
+      siteDialogModal.removeEventListener("click", onBackdrop);
+      siteDialogInput.removeEventListener("keydown", onKey);
+      resolve(val);
+    };
+    const onOk = () => finish(siteDialogInput.value);
+    const onCancel = () => finish(null);
+    const onBackdrop = (e) => { if (e.target === siteDialogModal) finish(null); };
+    const onKey = (e) => { if (e.key === "Enter") { e.preventDefault(); finish(siteDialogInput.value); } };
+
+    siteDialogOkBtn.addEventListener("click", onOk);
+    siteDialogCancelBtn.addEventListener("click", onCancel);
+    siteDialogModal.addEventListener("click", onBackdrop);
+    siteDialogInput.addEventListener("keydown", onKey);
+  });
+}
+
+const siteLinkModal = document.getElementById("siteLinkModal");
+function openExternalOrFallback(url, title, copyText) {
+  let win = null;
+  try {
+    win = window.open(url, "_blank", "noopener,noreferrer");
+  } catch {
+    win = null;
+  }
+  if (!win || win.closed) {
+    document.getElementById("siteLinkTitle").textContent = title || "Open External Link";
+    const anchor = document.getElementById("siteLinkAnchor");
+    anchor.href = url;
+    anchor.textContent = url;
+    document.getElementById("siteLinkText").value = copyText || url;
+    siteLinkModal.classList.add("open");
+  }
+}
+document.getElementById("siteLinkCloseBtn").addEventListener("click", () => siteLinkModal.classList.remove("open"));
+document.getElementById("siteLinkCopyBtn").addEventListener("click", async () => {
+  const txt = document.getElementById("siteLinkText").value;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+      toast("Copied to clipboard ✓", "success");
+      return;
+    }
+  } catch { /* fallback */ }
+  const ta = document.getElementById("siteLinkText");
+  ta.focus();
+  ta.select();
+  try { document.execCommand("copy"); toast("Copied ✓", "success"); } catch { toast("Select and copy manually", "info"); }
+});
+siteLinkModal.addEventListener("click", (e) => { if (e.target === siteLinkModal) siteLinkModal.classList.remove("open"); });
+
 /* ============ UI DETERRENCE ============ */
 (function installUiRestrictions() {
   let lastRestrictionToastAt = 0;
@@ -4036,7 +4189,8 @@ document.getElementById("clearFiltersBtn").addEventListener("click", () => {
 
 async function approveClient(id, loginCtx = null) {
   const actorEmail = normEmail(loginCtx || currentUser?.email);
-  if (!confirm(`Approve this lead under login "${actorEmail}"?`)) return;
+  const ok = await siteConfirm(`Approve this lead under login "${actorEmail}"?`, { title: "Approve Lead", okText: "✅ Approve" });
+  if (!ok) return;
   const { error } = await persistPerLoginLeadUpdate(id, actorEmail, { approved: true, approved_at: new Date().toISOString(), approved_by: actorEmail, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Approve failed: " + error.message, "error"); return; }
   toast(`Approved for ${actorEmail} ✓`, "success"); await refreshAll();
@@ -4045,7 +4199,9 @@ async function approveClient(id, loginCtx = null) {
 async function notApproveClient(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   const email = normEmail(loginCtx || currentUser?.email);
-  if (!c || !confirm("Mark this client as Not Approved?")) return;
+  if (!c) return;
+  const ok = await siteConfirm("Mark this client as Not Approved?", { title: "Mark Not Approved", okText: "🚫 Not Approved", danger: true });
+  if (!ok) return;
   const updated = [...new Set([...getHiddenForList(c), email])];
   const { error } = await supabaseClient.from("clients").update({ hidden_for: updated }).eq("id", id);
   if (error) { toast("Update failed: " + error.message, "error"); return; }
@@ -4084,9 +4240,10 @@ confirmReassignBtn.addEventListener("click", async () => {
 async function copyClientToUser(id) {
   const c = currentClients.find(x => x.id === id);
   if (!c) return;
-  const targetInput = prompt("Copy to email(s):", currentUser.email);
+  const targetInput = await sitePrompt("Enter one or more comma-separated email addresses:", currentUser.email, { title: "Copy Lead to User(s)", label: "Target Email(s)", okText: "Copy" });
   if (!targetInput) return;
   const targetEmails = targetInput.split(",").map(normEmail).filter(Boolean);
+  if (!targetEmails.length) return;
   const { error } = await supabaseClient.from("clients").insert([{
     ...c, id: undefined, company: (c.company || "") + " (Copy)", approved: false, approved_by_users: [], user_approvals: {}, user_overrides: {}, remark_log: {},
     assigned_to: targetEmails[0], assigned_owners: targetEmails, created_by: currentUser.email, created_at: new Date().toISOString(), hidden_for: []
@@ -4115,7 +4272,9 @@ function openEmail(id, loginCtx = null) {
   const emailVal = c ? getVisibleColumnValue(c, "email", "", loginCtx) : "";
   if (!c || !emailVal || emailVal === "—") return;
   const tpl = emailForStage(eff.done_stage || "");
-  window.open(`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(emailVal)}&su=${encodeURIComponent("SRM Doors — " + (eff.done_stage || "Update"))}&body=${encodeURIComponent(fillTemplate(tpl, c, loginCtx))}`, "_blank");
+  const bodyText = fillTemplate(tpl, c, loginCtx);
+  const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(emailVal)}&su=${encodeURIComponent("SRM Doors — " + (eff.done_stage || "Update"))}&body=${encodeURIComponent(bodyText)}`;
+  openExternalOrFallback(url, "Open Gmail Compose", bodyText);
 }
 
 function openWhatsApp(id, loginCtx = null) {
@@ -4126,7 +4285,9 @@ function openWhatsApp(id, loginCtx = null) {
   if (!rawPhone || rawPhone === "—") return;
   let phone = String(rawPhone).replace(/\D/g, "");
   if (phone.length === 10) phone = "91" + phone;
-  window.open(`https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(fillTemplate(waForStage(eff.done_stage || ""), c, loginCtx))}`, "_blank");
+  const msgText = fillTemplate(waForStage(eff.done_stage || ""), c, loginCtx);
+  const url = `https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(msgText)}`;
+  openExternalOrFallback(url, "Open WhatsApp Web", msgText);
 }
 
 function loadForEdit(id) {
@@ -4218,7 +4379,9 @@ clientForm.addEventListener("submit", async (e) => {
 document.getElementById("cancelEdit").addEventListener("click", () => { clientForm.reset(); document.getElementById("clientId").value = ""; activateTab("clients"); });
 formDeleteBtn.addEventListener("click", async () => { const id = document.getElementById("clientId").value; if (id) await deleteClient(id, true); });
 async function deleteClient(id, fromForm = false) {
-  if (!isAdminUser() || !confirm("Delete this client permanently?")) return;
+  if (!isAdminUser()) return;
+  const ok = await siteConfirm("Delete this client permanently?", { title: "Delete Client", okText: "🗑 Delete", danger: true });
+  if (!ok) return;
   const { error } = await supabaseClient.from("clients").delete().eq("id", id);
   if (error) { toast("Delete failed: " + error.message, "error"); return; }
   selectedLeadIds.delete(String(id));
@@ -4299,7 +4462,8 @@ async function saveSingleStage(tr) {
 
 async function deleteStageRow(tr) {
   const id = Number(tr.dataset.id);
-  if (!confirm("Delete this stage?")) return;
+  const ok = await siteConfirm("Delete this stage?", { title: "Delete Stage", okText: "🗑 Delete", danger: true });
+  if (!ok) return;
   const { error } = await supabaseClient.from("stage_map").delete().eq("id", id).eq("user_id", currentUser.id);
   if (error) { toast("Delete failed: " + error.message, "error"); return; }
   toast("Stage deleted ✓", "success");
@@ -4322,7 +4486,9 @@ document.getElementById("addStageBtn").addEventListener("click", async () => {
 });
 
 document.getElementById("resetStageDefaultsBtn").addEventListener("click", async () => {
-  if (!currentUser?.id || !confirm("Seed default stages & templates for your account?")) return;
+  if (!currentUser?.id) return;
+  const ok = await siteConfirm("Seed default stages & templates for your account?", { title: "Seed Defaults", okText: "Seed" });
+  if (!ok) return;
   const rows = DEFAULT_USER_STAGES.map(s => ({ ...s, user_id: currentUser.id, wa_template: FALLBACK_WA_TPL, email_template: FALLBACK_EMAIL_TPL }));
   const { error } = await supabaseClient.from("stage_map").insert(rows);
   if (error) { toast("Seed failed: " + error.message, "error"); return; }
