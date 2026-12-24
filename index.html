@@ -2161,6 +2161,7 @@ let editingFeesRowId = null;
 let editingRemarkRowId = null;
 let editingFieldCell = null;
 let pendingRenewalUser = null;
+let recentRemarkLogByClientId = {};
 
 const FALLBACK_WA_TPL =
 `*Greetings from SRM Doors!*
@@ -2306,13 +2307,7 @@ function captureScrollState() {
     left: el.scrollLeft,
     top: el.scrollTop
   }));
-  return {
-    winX: window.scrollX,
-    winY: window.scrollY,
-    sections,
-    mainWrapState,
-    standaloneWraps
-  };
+  return { winX: window.scrollX, winY: window.scrollY, sections, mainWrapState, standaloneWraps };
 }
 
 function restoreScrollState(state, focusSelector = null) {
@@ -2321,10 +2316,7 @@ function restoreScrollState(state, focusSelector = null) {
     (state.sections || []).forEach(({ id, idx, wrapLeft, wrapTop }) => {
       const sec = document.getElementById(id) || document.querySelectorAll(".login-table-section")[idx];
       const wrap = sec?.querySelector(".table-wrap");
-      if (wrap) {
-        wrap.scrollLeft = wrapLeft;
-        wrap.scrollTop = wrapTop;
-      }
+      if (wrap) { wrap.scrollLeft = wrapLeft; wrap.scrollTop = wrapTop; }
     });
     if (state.mainWrapState && mainClientsTableWrap) {
       const mainWrap = mainClientsTableWrap.querySelector(".table-wrap") || mainClientsTableWrap;
@@ -2334,14 +2326,10 @@ function restoreScrollState(state, focusSelector = null) {
     const wraps = document.querySelectorAll(".table-wrap");
     (state.standaloneWraps || []).forEach(({ idx, left, top }) => {
       const el = wraps[idx];
-      if (el) {
-        el.scrollLeft = left;
-        el.scrollTop = top;
-      }
+      if (el) { el.scrollLeft = left; el.scrollTop = top; }
     });
     window.scrollTo(state.winX, state.winY);
   };
-
   requestAnimationFrame(() => {
     apply();
     if (focusSelector) {
@@ -2436,20 +2424,26 @@ function dedupeRemarkEntries(entries) {
   });
 }
 
-function parseRemarkLog(rawLog, loginCtx = null) {
+function normalizeRemarkLogMap(rawLog) {
   let parsed = rawLog;
   if (typeof parsed === "string" && parsed.trim()) {
-    try { parsed = JSON.parse(parsed); } catch { return []; }
+    try { parsed = JSON.parse(parsed); } catch { return {}; }
   }
-  if (Array.isArray(parsed)) return dedupeRemarkEntries(parsed);
-  if (parsed && typeof parsed === "object") {
-    const email = normEmail(loginCtx || currentUser?.email);
-    if (!email) return [];
-    const normalized = normalizeEmailKeyedObject(parsed);
-    const entries = normalized[email];
-    return dedupeRemarkEntries(entries);
-  }
-  return [];
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const map = {};
+  Object.entries(parsed).forEach(([k, entries]) => {
+    const email = normEmail(k);
+    if (!email) return;
+    map[email] = dedupeRemarkEntries(entries);
+  });
+  return map;
+}
+
+function parseRemarkLog(rawLog, loginCtx = null) {
+  const email = normEmail(loginCtx || currentUser?.email);
+  if (!email) return [];
+  const map = normalizeRemarkLogMap(rawLog);
+  return dedupeRemarkEntries(map[email] || []);
 }
 
 function formatRemarkLogSummary(c, loginCtx = null) {
@@ -2493,8 +2487,8 @@ function getEffectiveClientForLogin(c, loginEmail = null) {
   const approvedForThisLogin = isApprovedForLogin(c, targetEmail);
   const effective = { ...c, ...overrides, approved: approvedForThisLogin, _loginContext: targetEmail };
 
-  const rawLogObj = normalizeEmailKeyedObject(c.remark_log);
-  effective.remark_log = parseRemarkLog(rawLogObj, targetEmail);
+  const remarkMap = normalizeRemarkLogMap(c.remark_log);
+  effective.remark_log = remarkMap[targetEmail] || [];
 
   if (overrides.done_stage && !overrides.todo_stage) {
     const mapped = todoForStage(overrides.done_stage);
@@ -2511,7 +2505,7 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
   const dbApprovals = normalizeEmailKeyedObject(baseClient.user_approvals);
   const dbOverridesRoot = normalizeEmailKeyedObject(baseClient.user_overrides);
   const existingOverrides = { ...(dbOverridesRoot[email] && typeof dbOverridesRoot[email] === "object" ? dbOverridesRoot[email] : {}) };
-  const dbRemarkLogRoot = normalizeEmailKeyedObject(baseClient.remark_log);
+  const dbRemarkLogRoot = normalizeRemarkLogMap(baseClient.remark_log);
 
   let nextApproved = isApprovedForLogin(baseClient, email);
   if (patchObj.approved === true) {
@@ -2559,6 +2553,14 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
     .maybeSingle();
 
   if (!error) {
+    const mergedRemarkMap = {
+      ...normalizeRemarkLogMap(data?.remark_log),
+      [email]: dbRemarkLogRoot[email] || []
+    };
+    recentRemarkLogByClientId[String(clientId)] = {
+      map: mergedRemarkMap,
+      savedAt: Date.now()
+    };
     const idx = currentClients.findIndex(x => String(x.id) === String(clientId));
     if (idx !== -1) {
       currentClients[idx] = {
@@ -2566,7 +2568,7 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
         ...(data || {}),
         user_approvals: data?.user_approvals ?? dbApprovals,
         user_overrides: data?.user_overrides ?? dbOverridesRoot,
-        remark_log: data?.remark_log ?? dbRemarkLogRoot,
+        remark_log: mergedRemarkMap,
         approved_by_users: data?.approved_by_users ?? approverArray
       };
     }
@@ -3116,6 +3118,7 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
   await supabaseClient.auth.signOut();
   currentUser = null; pendingRenewalUser = null; customDashboardBlocks = []; pinnedTopStages = []; personalTodos = [];
   selectedLeadIds.clear(); editingRateRowId = null; editingFeesRowId = null; editingRemarkRowId = null; editingFieldCell = null;
+  recentRemarkLogByClientId = {};
   renewLoginBox.style.display = "none"; loginValidUntilBadge.style.display = "none";
   changePasswordModal.classList.remove("open"); reassignModal.classList.remove("open");
   appScreen.classList.remove("active"); loginScreen.classList.add("active");
@@ -3350,7 +3353,17 @@ function fillTemplate(tpl, c, loginCtx = null) {
 async function fetchClients() {
   const { data, error } = await supabaseClient.from("clients").select("*").order("created_at", { ascending: false });
   if (error) { toast("Failed to load clients: " + error.message, "error"); return []; }
-  return data || [];
+  const now = Date.now();
+  return (data || []).map(row => {
+    const recent = recentRemarkLogByClientId[String(row.id)];
+    if (!recent || now - recent.savedAt > 15000) return row;
+    const dbMap = normalizeRemarkLogMap(row.remark_log);
+    const merged = { ...dbMap };
+    Object.entries(recent.map || {}).forEach(([email, entries]) => {
+      if (!merged[email] || merged[email].length < entries.length) merged[email] = entries;
+    });
+    return { ...row, remark_log: merged };
+  });
 }
 
 function getUserAccessibleClients(clients) {
@@ -4209,6 +4222,7 @@ async function deleteClient(id, fromForm = false) {
   const { error } = await supabaseClient.from("clients").delete().eq("id", id);
   if (error) { toast("Delete failed: " + error.message, "error"); return; }
   selectedLeadIds.delete(String(id));
+  delete recentRemarkLogByClientId[String(id)];
   toast("Deleted ✓", "success");
   if (fromForm) { clientForm.reset(); document.getElementById("clientId").value = ""; activateTab("clients"); }
   await refreshAll();
