@@ -2400,42 +2400,6 @@ function syncAdminOnlyFormFields() {
   });
   document.querySelectorAll(".custom-col-form-input").forEach(inp => { inp.disabled = !admin; });
 }
-function parseRemarkLog(rawLog, loginCtx = null) {
-  let parsed = rawLog;
-  if (typeof parsed === "string" && parsed.trim()) {
-    try { parsed = JSON.parse(parsed); } catch { return []; }
-  }
-  if (Array.isArray(parsed)) return parsed;
-  if (parsed && typeof parsed === "object") {
-    const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
-    if (email && Array.isArray(parsed[email]) && parsed[email].length) {
-      return parsed[email];
-    }
-    const merged = [];
-    Object.entries(parsed).forEach(([owner, entries]) => {
-      if (!Array.isArray(entries)) return;
-      entries.forEach(item => {
-        if (item && typeof item === "object") {
-          merged.push({ ...item, by: item.by || owner });
-        }
-      });
-    });
-    merged.sort((a, b) => String(a?.at || "").localeCompare(String(b?.at || "")));
-    return merged;
-  }
-  return [];
-}
-function formatRemarkLogSummary(c, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
-  const eff = getEffectiveClientForLogin(c, targetEmail);
-  const rawObj = parseJsonObjectSafe(c.remark_log);
-  const sourceLog = (Array.isArray(rawObj[targetEmail]) && rawObj[targetEmail].length)
-    ? rawObj[targetEmail]
-    : (eff.remark_log ?? c.remark_log);
-  const logs = parseRemarkLog(sourceLog, targetEmail);
-  if (logs.length === 0) return eff.remark || "";
-  return logs.map(item => `[${fmtDateTime(item.at)}] ${item.text || ""}${item.by ? ` (${item.by})` : ""}`).join(" | ");
-}
 function parseJsonObjectSafe(val) {
   if (val && typeof val === "object" && !Array.isArray(val)) return val;
   if (typeof val === "string" && val.trim()) {
@@ -2445,6 +2409,39 @@ function parseJsonObjectSafe(val) {
     } catch { /* ignore */ }
   }
   return {};
+}
+function parseRemarkLog(rawLog, loginCtx = null) {
+  let parsed = rawLog;
+  if (typeof parsed === "string" && parsed.trim()) {
+    try { parsed = JSON.parse(parsed); } catch { return []; }
+  }
+  const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === "object") {
+    if (email && Array.isArray(parsed[email])) return parsed[email];
+    return [];
+  }
+  return [];
+}
+function getScopedRemarkLogArray(c, targetEmail) {
+  const email = String(targetEmail || currentUser?.email || "").trim().toLowerCase();
+  const overrides = parseJsonObjectSafe(getLoginFieldOverrides(c, email));
+  const ovLog = overrides.remark_log;
+  if (Array.isArray(ovLog)) return ovLog;
+  if (ovLog && typeof ovLog === "object" && Array.isArray(ovLog[email])) return ovLog[email];
+
+  const baseLog = c.remark_log;
+  if (baseLog && typeof baseLog === "object" && !Array.isArray(baseLog) && Array.isArray(baseLog[email])) {
+    return baseLog[email];
+  }
+  return [];
+}
+function formatRemarkLogSummary(c, loginCtx = null) {
+  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const eff = getEffectiveClientForLogin(c, targetEmail);
+  const logs = getScopedRemarkLogArray(c, targetEmail);
+  if (logs.length === 0) return eff.remark || "";
+  return logs.map(item => `[${fmtDateTime(item.at)}] ${item.text || ""}${item.by ? ` (${item.by})` : ""}`).join(" | ");
 }
 
 /* ============ PER-LOGIN APPROVALS & OVERRIDES (SUPABASE ONLY) ============ */
@@ -2486,10 +2483,17 @@ function getEffectiveClientForLogin(c, loginEmail = null) {
   if (!targetEmail) return c;
   const overrides = parseJsonObjectSafe(getLoginFieldOverrides(c, targetEmail));
   const approvedForThisLogin = isApprovedForLogin(c, targetEmail);
-  const effective = { ...c, ...overrides, approved: approvedForThisLogin, _loginContext: targetEmail };
-  if (!Array.isArray(overrides.remark_log) || overrides.remark_log.length === 0) {
-    effective.remark_log = c.remark_log;
-  }
+  const scopedLog = getScopedRemarkLogArray(c, targetEmail);
+
+  const effective = {
+    ...c,
+    ...overrides,
+    remark: Object.prototype.hasOwnProperty.call(overrides, "remark") ? (overrides.remark ?? "") : "",
+    remark_log: { [targetEmail]: scopedLog },
+    approved: approvedForThisLogin,
+    _loginContext: targetEmail
+  };
+
   if (overrides.done_stage && !overrides.todo_stage) {
     const mapped = todoForStage(overrides.done_stage);
     if (mapped) effective.todo_stage = mapped;
@@ -2504,7 +2508,9 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
   const baseClient = currentClients.find(x => String(x.id) === String(clientId)) || {};
   const dbApprovals = parseJsonObjectSafe(baseClient.user_approvals);
   const dbOverridesRoot = parseJsonObjectSafe(baseClient.user_overrides);
-  const existingOverrides = { ...(dbOverridesRoot[email] && typeof dbOverridesRoot[email] === "object" ? dbOverridesRoot[email] : {}) };
+  const existingOverrides = {
+    ...(dbOverridesRoot[email] && typeof dbOverridesRoot[email] === "object" ? dbOverridesRoot[email] : {})
+  };
 
   let nextApproved = isApprovedForLogin(baseClient, email);
   if (patchObj.approved === true) {
@@ -2517,6 +2523,15 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
   }
 
   Object.keys(patchObj).forEach(k => {
+    if (k === "_isolateToLogin") return;
+    if (k === "remark_log") {
+      const existingLogMap = parseJsonObjectSafe(existingOverrides.remark_log);
+      const nextEntries = Array.isArray(patchObj.remark_log)
+        ? patchObj.remark_log
+        : parseRemarkLog(patchObj.remark_log, email);
+      existingOverrides.remark_log = { ...existingLogMap, [email]: nextEntries };
+      return;
+    }
     if (PER_LOGIN_OVERRIDABLE_FIELDS.has(k) || customColumnsMeta.some(col => (col.col_key || col.key) === k)) {
       existingOverrides[k] = patchObj[k];
     }
@@ -2532,9 +2547,12 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
     updated_at: new Date().toISOString()
   };
 
+  // Keep per-login remarks/logs strictly inside user_overrides[email] so they never leak to other logins
+  const perLoginOnlyKeys = new Set(["remark", "remark_log"]);
   if (isAdminUser() && !patchObj._isolateToLogin) {
     Object.keys(patchObj).forEach(k => {
-      if (k !== "_isolateToLogin") payload[k] = patchObj[k];
+      if (k === "_isolateToLogin" || perLoginOnlyKeys.has(k)) return;
+      payload[k] = patchObj[k];
     });
   }
 
@@ -3563,7 +3581,7 @@ async function saveInlineFieldEdit(id, colKey, loginCtx = null) {
   const eff = getEffectiveClientForLogin(c, targetEmail);
   const patch = { [colKey]: newVal, _isolateToLogin: !isAdminUser() };
   if (colKey === "done_stage" && newVal && todoForStage(newVal)) patch.todo_stage = todoForStage(newVal);
-  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  const nextLog = getScopedRemarkLogArray(c, targetEmail).slice();
   nextLog.push({ text: `[${targetEmail}] ${colKey} updated to "${newVal ?? ""}"`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
   patch.remark_log = nextLog;
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, patch);
@@ -3589,14 +3607,21 @@ async function saveInlineRemarkEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
-  const eff = getEffectiveClientForLogin(c, targetEmail);
   const domKey = `${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   const inp = document.getElementById(`remarkInput-${domKey}`);
   if (!inp) return;
   const nextRemark = inp.value.trim();
-  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
-  nextLog.push({ text: nextRemark || "(remark cleared)", by: currentUser?.email || targetEmail, at: new Date().toISOString() });
-  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { remark: nextRemark, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
+  const nextLog = getScopedRemarkLogArray(c, targetEmail).slice();
+  nextLog.push({
+    text: nextRemark || "(remark cleared)",
+    by: currentUser?.email || targetEmail,
+    at: new Date().toISOString()
+  });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
+    remark: nextRemark,
+    remark_log: nextLog,
+    _isolateToLogin: true
+  });
   if (error) { toast("Failed to save remark: " + error.message, "error"); return; }
   editingRemarkRowId = null;
   toast("Remark updated ✓", "success");
@@ -3623,10 +3648,9 @@ async function saveInlineRateEdit(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const { editsUsed } = getPerLoginRateState(c, targetEmail);
-  const eff = getEffectiveClientForLogin(c, targetEmail);
   const inp = document.getElementById(`rateInput-${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`);
   if (!inp || inp.value.trim() === "" || Number(inp.value) < 0) return;
-  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  const nextLog = getScopedRemarkLogArray(c, targetEmail).slice();
   nextLog.push({ text: `[${targetEmail}] Bottom Rate updated to ${Number(inp.value)}`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate: Number(inp.value), bottom_rate_edits_used: editsUsed + 1, bottom_rate_edit_requested: false, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Failed: " + error.message, "error"); return; }
@@ -3637,8 +3661,7 @@ async function requestRateEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
-  const eff = getEffectiveClientForLogin(c, targetEmail);
-  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  const nextLog = getScopedRemarkLogArray(c, targetEmail).slice();
   nextLog.push({ text: `[${targetEmail}] Requested Bottom Rate edit`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate_edit_requested: true, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Request failed: " + error.message, "error"); return; }
@@ -3652,7 +3675,7 @@ async function reassignRateEdit(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c || !targetEmail) return;
   const eff = getEffectiveClientForLogin(c, targetEmail);
-  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  const nextLog = getScopedRemarkLogArray(c, targetEmail).slice();
   nextLog.push({ text: `[${currentUser?.email || "admin"}] Reassigned Bottom Rate edit for ${targetEmail}`, by: currentUser?.email || "admin", at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
     bottom_rate_edits_used: 0,
@@ -3687,10 +3710,9 @@ async function saveInlineFeesEdit(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const { editsUsed } = getPerLoginFeesState(c, targetEmail);
-  const eff = getEffectiveClientForLogin(c, targetEmail);
   const inp = document.getElementById(`feesInput-${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`);
   if (!inp || inp.value.trim() === "" || Number(inp.value) < 0) return;
-  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  const nextLog = getScopedRemarkLogArray(c, targetEmail).slice();
   nextLog.push({ text: `[${targetEmail}] Fees Accepted updated to ${Number(inp.value)}`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted: Number(inp.value), fees_accepted_edits_used: editsUsed + 1, fees_accepted_edit_requested: false, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Failed: " + error.message, "error"); return; }
@@ -3701,8 +3723,7 @@ async function requestFeesEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
-  const eff = getEffectiveClientForLogin(c, targetEmail);
-  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  const nextLog = getScopedRemarkLogArray(c, targetEmail).slice();
   nextLog.push({ text: `[${targetEmail}] Requested Fees Accepted edit`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted_edit_requested: true, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Request failed: " + error.message, "error"); return; }
@@ -3716,7 +3737,7 @@ async function reassignFeesEdit(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c || !targetEmail) return;
   const eff = getEffectiveClientForLogin(c, targetEmail);
-  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  const nextLog = getScopedRemarkLogArray(c, targetEmail).slice();
   nextLog.push({ text: `[${currentUser?.email || "admin"}] Reassigned Fees Accepted edit for ${targetEmail}`, by: currentUser?.email || "admin", at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
     fees_accepted_edits_used: 0,
@@ -3742,12 +3763,7 @@ function syncBulkAssignButton(filteredClients) {
 function renderRemarkLogHtml(c, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   if (!canViewRestrictedColumn(c, "remark_log", targetEmail)) return `<span class="masked-val">—</span>`;
-  const eff = getEffectiveClientForLogin(c, targetEmail);
-  const rawObj = parseJsonObjectSafe(c.remark_log);
-  const scopedLog = (Array.isArray(rawObj[targetEmail]) && rawObj[targetEmail].length)
-    ? rawObj[targetEmail]
-    : (eff.remark_log ?? c.remark_log);
-  const logs = parseRemarkLog(scopedLog, targetEmail);
+  const logs = getScopedRemarkLogArray(c, targetEmail);
   if (!logs.length) return `<span style="color:#999;">—</span>`;
   return `<div class="remark-log-scroll">${logs.slice().reverse().map(i => `<div><b>${escapeHtml(fmtDateTime(i.at))}:</b> ${escapeHtml(i.text || "")}</div>`).join("")}</div>`;
 }
