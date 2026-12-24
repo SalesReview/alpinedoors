@@ -3542,6 +3542,19 @@ async function saveInlineRateEdit(id, loginCtx = null) {
   editingRateRowId = null; await refreshAll();
 }
 
+async function requestRateEdit(id, loginCtx = null) {
+  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const c = currentClients.find(x => String(x.id) === String(id));
+  if (!c) return;
+  const eff = getEffectiveClientForLogin(c, targetEmail);
+  const nextLog = parseRemarkLog(eff.remark_log).slice();
+  nextLog.push({ text: `[${targetEmail}] Requested Bottom Rate edit`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate_edit_requested: true, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
+  if (error) { toast("Request failed: " + error.message, "error"); return; }
+  toast("Bottom Rate edit requested ✓", "success");
+  await refreshAll();
+}
+
 function renderFeesAcceptedCell(c, admin, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   if (!canViewRestrictedColumn(c, "fees_accepted", targetEmail)) return `<span class="masked-val">—</span>`;
@@ -3570,6 +3583,19 @@ async function saveInlineFeesEdit(id, loginCtx = null) {
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted: Number(inp.value), fees_accepted_edits_used: editsUsed + 1, fees_accepted_edit_requested: false, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Failed: " + error.message, "error"); return; }
   editingFeesRowId = null; await refreshAll();
+}
+
+async function requestFeesEdit(id, loginCtx = null) {
+  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const c = currentClients.find(x => String(x.id) === String(id));
+  if (!c) return;
+  const eff = getEffectiveClientForLogin(c, targetEmail);
+  const nextLog = parseRemarkLog(eff.remark_log).slice();
+  nextLog.push({ text: `[${targetEmail}] Requested Fees Accepted edit`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted_edit_requested: true, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
+  if (error) { toast("Request failed: " + error.message, "error"); return; }
+  toast("Fees Accepted edit requested ✓", "success");
+  await refreshAll();
 }
 
 /* ============ CLIENTS TABLE RENDER (SINGLE SOURCE OF TRUTH) ============ */
@@ -3708,12 +3734,14 @@ function bindTableRowEvents(root, filteredClients) {
   }));
   root.querySelectorAll(".rate-save-btn:not(.fees-save-btn)").forEach(b => b.addEventListener("click", () => saveInlineRateEdit(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".rate-cancel-btn:not(.fees-cancel-btn)").forEach(b => b.addEventListener("click", () => { editingRateRowId = null; renderClients(currentClients); }));
+  root.querySelectorAll(".rate-req-btn:not(.fees-req-btn)").forEach(b => b.addEventListener("click", () => requestRateEdit(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".fees-edit-btn").forEach(b => b.addEventListener("click", () => {
     const email = String(b.dataset.ctx || currentUser?.email || "").trim().toLowerCase();
     editingFeesRowId = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`; renderClients(currentClients);
   }));
   root.querySelectorAll(".fees-save-btn").forEach(b => b.addEventListener("click", () => saveInlineFeesEdit(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".fees-cancel-btn").forEach(b => b.addEventListener("click", () => { editingFeesRowId = null; renderClients(currentClients); }));
+  root.querySelectorAll(".fees-req-btn").forEach(b => b.addEventListener("click", () => requestFeesEdit(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".approve-btn").forEach(b => b.addEventListener("click", () => approveClient(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".not-approve-btn").forEach(b => b.addEventListener("click", () => notApproveClient(b.dataset.id, b.dataset.ctx)));
   if (admin) {
