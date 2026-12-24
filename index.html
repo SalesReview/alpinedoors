@@ -2290,13 +2290,15 @@ function captureScrollState() {
   const sections = [...document.querySelectorAll(".login-table-section")].map((sec, idx) => {
     const wrap = sec.querySelector(".table-wrap");
     return {
-      id: sec.id || `sec-${idx}`,
+      id: sec.id || `loginTableSec-${idx}`,
       idx,
       wrapLeft: wrap ? wrap.scrollLeft : 0,
       wrapTop: wrap ? wrap.scrollTop : 0
     };
   });
-  const standaloneWraps = [...document.querySelectorAll("#mainClientsTableWrap .table-wrap, .table-wrap")].map((el, idx) => ({
+  const mainWrap = mainClientsTableWrap ? mainClientsTableWrap.querySelector(".table-wrap") || mainClientsTableWrap : null;
+  const mainWrapState = mainWrap ? { left: mainWrap.scrollLeft, top: mainWrap.scrollTop } : null;
+  const standaloneWraps = [...document.querySelectorAll(".table-wrap")].map((el, idx) => ({
     idx,
     left: el.scrollLeft,
     top: el.scrollTop
@@ -2305,11 +2307,12 @@ function captureScrollState() {
     winX: window.scrollX,
     winY: window.scrollY,
     sections,
+    mainWrapState,
     standaloneWraps
   };
 }
 
-function restoreScrollState(state) {
+function restoreScrollState(state, focusSelector = null) {
   if (!state) return;
   const apply = () => {
     (state.sections || []).forEach(({ id, idx, wrapLeft, wrapTop }) => {
@@ -2320,17 +2323,28 @@ function restoreScrollState(state) {
         wrap.scrollTop = wrapTop;
       }
     });
+    if (state.mainWrapState && mainClientsTableWrap) {
+      const mainWrap = mainClientsTableWrap.querySelector(".table-wrap") || mainClientsTableWrap;
+      mainWrap.scrollLeft = state.mainWrapState.left;
+      mainWrap.scrollTop = state.mainWrapState.top;
+    }
     const wraps = document.querySelectorAll(".table-wrap");
     (state.standaloneWraps || []).forEach(({ idx, left, top }) => {
       const el = wraps[idx];
-      if (el && el.scrollLeft !== left) el.scrollLeft = left;
-      if (el && el.scrollTop !== top) el.scrollTop = top;
+      if (el) {
+        el.scrollLeft = left;
+        el.scrollTop = top;
+      }
     });
     window.scrollTo(state.winX, state.winY);
   };
+
   requestAnimationFrame(() => {
     apply();
-    requestAnimationFrame(apply);
+    if (focusSelector) {
+      const target = document.querySelector(focusSelector);
+      if (target) target.focus({ preventScroll: true });
+    }
   });
 }
 
@@ -3840,28 +3854,40 @@ function bindTableRowEvents(root, filteredClients) {
   }));
   root.querySelectorAll(".inline-field-edit-btn").forEach(b => b.addEventListener("click", () => {
     const email = String(b.dataset.ctx || currentUser?.email || "").trim().toLowerCase();
-    if (b.dataset.col === "remark") { editingRemarkRowId = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`; renderClients(currentClients); return; }
+    const domKey = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`;
+    if (b.dataset.col === "remark") {
+      editingRemarkRowId = domKey;
+      renderClients(currentClients, `#remarkInput-${CSS.escape(domKey)}`);
+      return;
+    }
     editingFieldCell = { clientId: String(b.dataset.id), colKey: b.dataset.col, loginContext: email };
-    renderClients(currentClients);
+    const fieldDomKey = `${b.dataset.id}__${b.dataset.col}__${email.replace(/[^a-z0-9]/g, "_")}`;
+    renderClients(currentClients, `#fInp-${CSS.escape(fieldDomKey)}`);
   }));
   root.querySelectorAll(".inline-field-save").forEach(b => b.addEventListener("click", () => saveInlineFieldEdit(b.dataset.id, b.dataset.col, b.dataset.ctx)));
   root.querySelectorAll(".inline-field-cancel").forEach(b => b.addEventListener("click", () => { editingFieldCell = null; renderClients(currentClients); }));
   root.querySelectorAll(".remark-edit-btn").forEach(b => b.addEventListener("click", () => {
     const email = String(b.dataset.ctx || currentUser?.email || "").trim().toLowerCase();
-    editingRemarkRowId = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`; renderClients(currentClients);
+    const domKey = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`;
+    editingRemarkRowId = domKey;
+    renderClients(currentClients, `#remarkInput-${CSS.escape(domKey)}`);
   }));
   root.querySelectorAll(".remark-save-btn").forEach(b => b.addEventListener("click", () => saveInlineRemarkEdit(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".remark-cancel-btn").forEach(b => b.addEventListener("click", () => { editingRemarkRowId = null; renderClients(currentClients); }));
   root.querySelectorAll(".rate-edit-btn:not(.fees-edit-btn)").forEach(b => b.addEventListener("click", () => {
     const email = String(b.dataset.ctx || currentUser?.email || "").trim().toLowerCase();
-    editingRateRowId = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`; renderClients(currentClients);
+    const domKey = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`;
+    editingRateRowId = domKey;
+    renderClients(currentClients, `#rateInput-${CSS.escape(domKey)}`);
   }));
   root.querySelectorAll(".rate-save-btn:not(.fees-save-btn)").forEach(b => b.addEventListener("click", () => saveInlineRateEdit(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".rate-cancel-btn:not(.fees-cancel-btn)").forEach(b => b.addEventListener("click", () => { editingRateRowId = null; renderClients(currentClients); }));
   root.querySelectorAll(".rate-req-btn:not(.fees-req-btn)").forEach(b => b.addEventListener("click", () => requestRateEdit(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".fees-edit-btn").forEach(b => b.addEventListener("click", () => {
     const email = String(b.dataset.ctx || currentUser?.email || "").trim().toLowerCase();
-    editingFeesRowId = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`; renderClients(currentClients);
+    const domKey = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`;
+    editingFeesRowId = domKey;
+    renderClients(currentClients, `#feesInput-${CSS.escape(domKey)}`);
   }));
   root.querySelectorAll(".fees-save-btn").forEach(b => b.addEventListener("click", () => saveInlineFeesEdit(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".fees-cancel-btn").forEach(b => b.addEventListener("click", () => { editingFeesRowId = null; renderClients(currentClients); }));
@@ -3918,7 +3944,8 @@ function renderAdminSeparateLoginTables(allClients) {
   bindTableRowEvents(adminLoginTablesContainer, getFilteredClients());
 }
 
-function renderClients(allClients) {
+function renderClients(allClients, focusSelector = null) {
+  const scrollState = captureScrollState();
   const admin = isAdminUser();
   const filtered = getFilteredClients();
   syncExportExcelState(filtered);
@@ -3929,6 +3956,7 @@ function renderClients(allClients) {
   if (admin) {
     mainClientsTableWrap.style.display = "none"; adminLoginTablesContainer.style.display = "flex";
     renderAdminSeparateLoginTables(allClients);
+    restoreScrollState(scrollState, focusSelector);
     return;
   }
   mainClientsTableWrap.style.display = "block"; adminLoginTablesContainer.style.display = "none";
@@ -3938,6 +3966,7 @@ function renderClients(allClients) {
     : `<tr><td colspan="${ALL_CLIENT_COLUMNS.length + 1}" class="empty-row">No clients match the current filters</td></tr>`;
   applyColumnVisibilityToTable();
   bindTableRowEvents(tbody, filtered);
+  restoreScrollState(scrollState, focusSelector);
 }
 
 /* ============ ACTIONS ============ */
