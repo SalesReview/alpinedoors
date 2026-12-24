@@ -4270,7 +4270,7 @@ async function saveInlineRateEdit(id, loginCtx = null) {
   if (!inp || inp.value.trim() === "" || Number(inp.value) < 0) return;
   const nextLog = parseRemarkLog(c.remark_log, targetEmail).slice();
   nextLog.push({ text: `[${targetEmail}] Bottom Rate updated to ${Number(inp.value)}`, by: normEmail(currentUser?.email) || targetEmail, at: new Date().toISOString() });
-  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate: Number(inp.value), bottom_rate_edits_used: editsUsed + 1, bottom_rate_edit_requested: false, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate: Number(inp.value), bottom_rate_edits_used: editsUsed + 1, bottom_rate_edit_requested: false, remark_log: nextLog, _isolateToLogin: true });
   if (error) { toast("Failed: " + error.message, "error"); return; }
   editingRateRowId = null; await refreshAll();
 }
@@ -4281,7 +4281,7 @@ async function requestRateEdit(id, loginCtx = null) {
   if (!c) return;
   const nextLog = parseRemarkLog(c.remark_log, targetEmail).slice();
   nextLog.push({ text: `[${targetEmail}] Requested Bottom Rate edit`, by: normEmail(currentUser?.email) || targetEmail, at: new Date().toISOString() });
-  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate_edit_requested: true, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate_edit_requested: true, remark_log: nextLog, _isolateToLogin: true });
   if (error) { toast("Request failed: " + error.message, "error"); return; }
   toast("Bottom Rate edit requested ✓", "success");
   await refreshAll();
@@ -4769,99 +4769,153 @@ function loadForEdit(id) {
   document.getElementById("bottomRate").value = c.bottom_rate ?? "";
   document.getElementById("feesAccepted").value = c.fees_accepted ?? "";
   setCustomColumnFormValues(c);
-  stageSelect.value = c.done_stage || "";
-  todoSelect.value = c.todo_stage || todoForStage(c.done_stage) || "";
+  document.getElementById("doneStage").value = c.done_stage || "";
+  document.getElementById("todoStage").value = c.todo_stage || todoForStage(c.done_stage) || "";
   document.getElementById("followupDate").value = c.followup_date ? String(c.followup_date).slice(0, 10) : "";
   document.getElementById("remarkInput").value = c.remark || "";
   document.getElementById("notes").value = c.notes || "";
-  if (isAdminUser()) { renderOwnerChecklist(formOwnersChecklist, getAssignedOwners(c)); formLoginValidUntil.value = ""; }
-  const logs = parseRemarkLog(c.remark_log);
+  if (isAdminUser()) renderOwnerChecklist(formOwnersChecklist, getAssignedOwners(c));
+  formLoginValidUntil.value = "";
+  const logs = parseRemarkLog(c.remark_log, currentUser?.email);
   const logWrap = document.getElementById("remarkLogWrap");
   const logBox = document.getElementById("remarkLogHistory");
-  if (logs.length) { logWrap.style.display = "block"; logBox.innerHTML = logs.slice().reverse().map(i => `<div class="remark-history-item"><div class="remark-history-meta">${escapeHtml(fmtDateTime(i.at))}</div><div>${escapeHtml(i.text || "")}</div></div>`).join(""); }
-  else { logWrap.style.display = "none"; logBox.innerHTML = ""; }
+  if (logs.length) {
+    logWrap.style.display = "block";
+    logBox.innerHTML = logs.slice().reverse().map(i => `<div class="remark-history-item"><div class="remark-history-meta">${escapeHtml(fmtDateTime(i.at))} • ${escapeHtml(i.by || "")}</div><div>${escapeHtml(i.text || "")}</div></div>`).join("");
+  } else { logWrap.style.display = "none"; logBox.innerHTML = ""; }
   document.getElementById("formTitle").textContent = "✏ Edit Client / Project";
   syncAdminOnlyFormFields(); syncFormDeleteButtonVisibility(); activateTab("addClient");
 }
 
-function resetForm() {
-  clientForm.reset(); document.getElementById("clientId").value = "";
-  setCustomColumnFormValues(null); document.getElementById("remarkLogWrap").style.display = "none";
-  document.getElementById("formTitle").textContent = "➕ Add New Client / Project";
-  if (isAdminUser()) { renderOwnerChecklist(formOwnersChecklist, [currentUser.email]); formLoginValidUntil.value = ""; }
-  syncAdminOnlyFormFields(); syncFormDeleteButtonVisibility();
-}
 document.getElementById("cancelEdit").addEventListener("click", () => { resetForm(); activateTab("clients"); });
+
+formDeleteBtn.addEventListener("click", async () => {
+  if (!isAdminUser()) return;
+  const id = document.getElementById("clientId").value;
+  if (!id) return;
+  await deleteClient(id);
+  resetForm();
+  activateTab("clients");
+});
+
+function resetForm() {
+  clientForm.reset(); document.getElementById("clientId").value = ""; setCustomColumnFormValues(null);
+  document.getElementById("remarkLogWrap").style.display = "none"; document.getElementById("remarkLogHistory").innerHTML = "";
+  document.getElementById("formTitle").textContent = "➕ Add New Client / Project"; document.getElementById("formMsg").textContent = "";
+  if (isAdminUser()) renderOwnerChecklist(formOwnersChecklist, [currentUser.email]);
+  formLoginValidUntil.value = ""; syncAdminOnlyFormFields(); syncFormDeleteButtonVisibility();
+}
 
 clientForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (!isAdminUser()) { toast("Only admin can save clients", "error"); return; }
+  const admin = isAdminUser();
   const id = document.getElementById("clientId").value;
-  const selectedOwners = getCheckedOwnersFromContainer(formOwnersChecklist);
-  const owners = selectedOwners.length ? selectedOwners : [normEmail(currentUser.email)];
-  const remarkVal = document.getElementById("remarkInput").value.trim();
+  const stage = stageSelect.value;
+  const todo = todoSelect.value || todoForStage(stage) || "";
+  const remarkText = document.getElementById("remarkInput").value.trim();
   const existing = id ? currentClients.find(x => String(x.id) === String(id)) : null;
-  const log = existing ? parseRemarkLog(existing.remark_log).slice() : [];
-  if (remarkVal && (!existing || existing.remark !== remarkVal)) log.push({ text: remarkVal, by: normEmail(currentUser.email), at: new Date().toISOString() });
+  const actorEmail = normEmail(currentUser?.email);
+  const nextLog = existing ? parseRemarkLog(existing.remark_log, actorEmail).slice() : [];
+  if (remarkText && (!existing || remarkText !== (existing.remark || ""))) nextLog.push({ text: remarkText, by: actorEmail, at: new Date().toISOString() });
+
+  const selectedOwners = admin ? getCheckedOwnersFromContainer(formOwnersChecklist) : [actorEmail];
+  const ownersList = selectedOwners.length ? selectedOwners : [actorEmail];
+
   const payload = {
-    company: document.getElementById("companyName").value.trim(), contact: document.getElementById("contactPerson").value.trim(),
-    phone: document.getElementById("phone").value.trim(), email: document.getElementById("email").value.trim(),
-    other_contact: document.getElementById("otherContact").value.trim(), client_name: document.getElementById("clientName").value.trim(),
-    client_location: document.getElementById("clientLocation").value.trim(), client_address: document.getElementById("clientAddress").value.trim(),
-    project_id: document.getElementById("projectId").value.trim(), project_name: document.getElementById("projectName").value.trim(),
-    project_location: document.getElementById("projectLocation").value.trim(), project_address: document.getElementById("projectAddress").value.trim(),
-    builder_name: document.getElementById("builderName").value.trim(), architect: document.getElementById("architect").value.trim(),
-    ad_door: document.getElementById("adDoor").value.trim(), lifts: document.getElementById("lifts").value.trim(),
-    generators: document.getElementById("generators").value.trim(), tiles: document.getElementById("tiles").value.trim(),
-    wooden_flooring: document.getElementById("woodenFlooring").value.trim(),
-    bottom_rate: document.getElementById("bottomRate").value === "" ? null : Number(document.getElementById("bottomRate").value),
-    fees_accepted: document.getElementById("feesAccepted").value === "" ? null : Number(document.getElementById("feesAccepted").value),
-    ...readCustomColumnFormValues(), done_stage: stageSelect.value, todo_stage: todoSelect.value || todoForStage(stageSelect.value),
-    followup_date: document.getElementById("followupDate").value || null, remark: remarkVal, remark_log: log,
-    notes: document.getElementById("notes").value.trim(), assigned_to: owners[0], assigned_owners: owners, updated_at: new Date().toISOString()
+    company: document.getElementById("companyName").value.trim(),
+    contact: document.getElementById("contactPerson").value.trim(),
+    phone: document.getElementById("phone").value.trim(),
+    email: document.getElementById("email").value.trim(),
+    other_contact: document.getElementById("otherContact").value.trim(),
+    client_name: document.getElementById("clientName").value.trim(),
+    client_location: document.getElementById("clientLocation").value.trim(),
+    client_address: document.getElementById("clientAddress").value.trim(),
+    project_id: document.getElementById("projectId").value.trim(),
+    project_name: document.getElementById("projectName").value.trim(),
+    project_location: document.getElementById("projectLocation").value.trim(),
+    project_address: document.getElementById("projectAddress").value.trim(),
+    builder_name: document.getElementById("builderName").value.trim(),
+    architect: document.getElementById("architect").value.trim(),
+    done_stage: stage, todo_stage: todo,
+    followup_date: document.getElementById("followupDate").value || null,
+    remark: remarkText,
+    remark_log: existing ? { ...normalizeRemarkLogMap(existing.remark_log), [actorEmail]: nextLog } : { [actorEmail]: nextLog },
+    notes: document.getElementById("notes").value.trim(),
+    assigned_to: ownersList[0], assigned_owners: ownersList,
+    updated_at: new Date().toISOString()
   };
-  let err = null;
-  if (id) ({ error: err } = await supabaseClient.from("clients").update(payload).eq("id", id));
-  else ({ error: err } = await supabaseClient.from("clients").insert([{ ...payload, created_by: currentUser.email, created_at: new Date().toISOString(), approved: false, approved_by_users: [], user_approvals: {}, user_overrides: {}, hidden_for: [] }]));
-  if (err) { document.getElementById("formMsg").textContent = err.message; return; }
-  if (formLoginValidUntil.value) await setOwnersLoginValidUntil(owners, formLoginValidUntil.value);
-  toast("Saved ✓", "success"); resetForm(); await refreshAll(); activateTab("clients");
+  if (admin) {
+    payload.ad_door = document.getElementById("adDoor").value.trim();
+    payload.lifts = document.getElementById("lifts").value.trim();
+    payload.generators = document.getElementById("generators").value.trim();
+    payload.tiles = document.getElementById("tiles").value.trim();
+    payload.wooden_flooring = document.getElementById("woodenFlooring").value.trim();
+    payload.bottom_rate = document.getElementById("bottomRate").value.trim() === "" ? null : Number(document.getElementById("bottomRate").value);
+    payload.fees_accepted = document.getElementById("feesAccepted").value.trim() === "" ? null : Number(document.getElementById("feesAccepted").value);
+    Object.assign(payload, readCustomColumnFormValues());
+  }
+
+  let res;
+  if (id) res = await supabaseClient.from("clients").update(payload).eq("id", id).select("*").maybeSingle();
+  else res = await supabaseClient.from("clients").insert([{ ...payload, created_by: currentUser.email, created_at: new Date().toISOString(), hidden_for: [], approved: false, approved_by_users: [], user_approvals: {}, user_overrides: {} }]).select("*").maybeSingle();
+  if (res.error) { document.getElementById("formMsg").textContent = res.error.message; return; }
+  if (admin && formLoginValidUntil.value) await setOwnersLoginValidUntil(ownersList, formLoginValidUntil.value);
+  toast(id ? "Client updated ✓" : "Client added ✓", "success");
+  resetForm(); await refreshAll(); activateTab("clients");
 });
 
 async function deleteClient(id) {
-  if (!isAdminUser()) { toast("Only admin can delete clients", "error"); return; }
+  if (!isAdminUser()) return;
   const ok = await siteConfirm("Delete this client permanently?", { title: "Delete Client", okText: "🗑 Delete", danger: true });
   if (!ok) return;
   const { error } = await supabaseClient.from("clients").delete().eq("id", id);
   if (error) { toast("Delete failed: " + error.message, "error"); return; }
   toast("Deleted ✓", "success"); await refreshAll();
 }
-formDeleteBtn.addEventListener("click", async () => { const id = document.getElementById("clientId").value; if (id) { await deleteClient(id); resetForm(); activateTab("clients"); } });
 
-/* ============ MANAGE STAGES (ADMIN ONLY DIRECT EDIT; USERS REQUEST EDIT/ADD) ============ */
+/* ============ MANAGE STAGES (STRICTLY PER-USER + DRAG-AND-DROP) ============ */
 let draggedStageRowIndex = null;
+
+function syncStageMapFromDom() {
+  const rows = [...document.querySelectorAll("#stageManageTable tbody tr")];
+  stageMap = rows.map((tr, idx) => {
+    const existing = stageMap[idx] || {};
+    return {
+      ...existing,
+      user_id: activeStageTargetUserId || currentUser?.id,
+      stage: tr.querySelector(".st-name")?.value.trim() || "",
+      todo: tr.querySelector(".st-todo")?.value.trim() || "",
+      grp: tr.querySelector(".st-grp")?.value || "active",
+      wa_template: tr.querySelector(".st-wa")?.value ?? FALLBACK_WA_TPL,
+      email_template: tr.querySelector(".st-email")?.value ?? FALLBACK_EMAIL_TPL,
+      sort_order: (idx + 1) * 10
+    };
+  });
+}
 
 function renderStageManageTable() {
   const admin = isAdminUser();
   const tbody = document.querySelector("#stageManageTable tbody");
-  tbody.innerHTML = stageMap.map((r, i) => `
-    <tr data-idx="${i}" draggable="${admin ? "true" : "false"}">
+  if (!stageMap.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-row">No stages found for this user.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = stageMap.map((r, idx) => `
+    <tr data-row-idx="${idx}" draggable="${admin ? "true" : "false"}">
       <td class="drag-handle-cell ${admin ? "" : "disabled-drag"}" title="${admin ? "Drag to reorder" : "Admin only"}">⋮⋮</td>
-      <td style="text-align:center;font-weight:700;color:#6b5d52">${i + 1}</td>
-      <td><input type="text" class="sm-stage" value="${escapeHtml(r.stage)}" ${admin ? "" : "readonly disabled"} /></td>
-      <td><input type="text" class="sm-todo" value="${escapeHtml(r.todo || "")}" ${admin ? "" : "readonly disabled"} /></td>
-      <td><select class="sm-grp" ${admin ? "" : "disabled"}><option value="active" ${r.grp === "active" ? "selected" : ""}>Active</option><option value="dead" ${r.grp === "dead" ? "selected" : ""}>Dead</option></select></td>
-      <td><textarea class="sm-wa" ${admin ? "" : "readonly disabled"}>${escapeHtml(r.wa_template ?? FALLBACK_WA_TPL)}</textarea></td>
-      <td><textarea class="sm-email" ${admin ? "" : "readonly disabled"}>${escapeHtml(r.email_template ?? FALLBACK_EMAIL_TPL)}</textarea></td>
-      <td style="white-space:nowrap;">
-        ${admin
-          ? `<button type="button" class="row-save" data-idx="${i}">💾 Save</button><button type="button" class="row-delete" data-idx="${i}">🗑</button>`
-          : `<button type="button" class="stage-req-btn sm-req-edit" data-idx="${i}">📩 Request Edit</button>`}
-      </td>
+      <td style="text-align:center;font-weight:700;color:#6b5d52;">${idx + 1}</td>
+      <td><input class="st-name" type="text" value="${escapeHtml(r.stage)}" ${admin ? "" : "readonly"} /></td>
+      <td><input class="st-todo" type="text" value="${escapeHtml(r.todo || "")}" ${admin ? "" : "readonly"} /></td>
+      <td><select class="st-grp" ${admin ? "" : "disabled"}><option value="active" ${r.grp === "active" ? "selected" : ""}>Active</option><option value="dead" ${r.grp === "dead" ? "selected" : ""}>Dead</option></select></td>
+      <td><textarea class="st-wa" ${admin ? "" : "readonly"}>${escapeHtml(r.wa_template ?? FALLBACK_WA_TPL)}</textarea></td>
+      <td><textarea class="st-email" ${admin ? "" : "readonly"}>${escapeHtml(r.email_template ?? FALLBACK_EMAIL_TPL)}</textarea></td>
+      <td>${admin
+        ? `<button type="button" class="row-save" data-idx="${idx}">Save</button><button type="button" class="row-delete" data-idx="${idx}">Delete</button>`
+        : `<button type="button" class="stage-req-btn req-edit-stage-btn" data-idx="${idx}">📩 Request Edit</button>`}</td>
     </tr>`).join("");
 
   if (!admin) {
-    tbody.querySelectorAll(".sm-req-edit").forEach(btn => {
+    tbody.querySelectorAll(".req-edit-stage-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         const idx = Number(btn.dataset.idx);
         openStageRequestModal("edit", stageMap[idx] || null);
@@ -4870,128 +4924,112 @@ function renderStageManageTable() {
     return;
   }
 
-  tbody.querySelectorAll("tr[data-idx]").forEach(tr => {
-    const idx = Number(tr.dataset.idx);
+  tbody.querySelectorAll(".row-save").forEach(b => b.addEventListener("click", () => saveStageRow(Number(b.dataset.idx))));
+  tbody.querySelectorAll(".row-delete").forEach(b => b.addEventListener("click", () => deleteStageRow(Number(b.dataset.idx))));
+
+  tbody.querySelectorAll("tr").forEach(tr => {
     tr.addEventListener("dragstart", (e) => {
-      draggedStageRowIndex = idx;
+      draggedStageRowIndex = Number(tr.dataset.rowIdx);
       tr.classList.add("dragging-row");
       e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", String(idx));
+      e.dataTransfer.setData("text/plain", String(draggedStageRowIndex));
     });
     tr.addEventListener("dragover", (e) => {
       e.preventDefault();
-      if (draggedStageRowIndex === null || draggedStageRowIndex === idx) return;
-      tbody.querySelectorAll("tr").forEach(r => r.classList.remove("drag-over-top", "drag-over-bottom"));
+      const targetIdx = Number(tr.dataset.rowIdx);
+      if (draggedStageRowIndex === null || draggedStageRowIndex === targetIdx) return;
+      tbody.querySelectorAll("tr").forEach(row => row.classList.remove("drag-over-top", "drag-over-bottom"));
       const rect = tr.getBoundingClientRect();
-      tr.classList.add((e.clientY - rect.top) < rect.height / 2 ? "drag-over-top" : "drag-over-bottom");
+      tr.classList.add(e.clientY < rect.top + rect.height / 2 ? "drag-over-top" : "drag-over-bottom");
     });
     tr.addEventListener("dragleave", () => tr.classList.remove("drag-over-top", "drag-over-bottom"));
-    tr.addEventListener("drop", (e) => {
+    tr.addEventListener("drop", async (e) => {
       e.preventDefault();
-      tr.classList.remove("drag-over-top", "drag-over-bottom");
-      const fromIdx = draggedStageRowIndex !== null ? draggedStageRowIndex : Number(e.dataTransfer.getData("text/plain"));
-      const toIdx = idx;
-      if (Number.isNaN(fromIdx) || fromIdx === toIdx) return;
-      const rect = tr.getBoundingClientRect();
-      const insertAfter = (e.clientY - rect.top) >= rect.height / 2;
+      const fromIdx = draggedStageRowIndex;
+      const toIdx = Number(tr.dataset.rowIdx);
+      tbody.querySelectorAll("tr").forEach(row => row.classList.remove("dragging-row", "drag-over-top", "drag-over-bottom"));
+      draggedStageRowIndex = null;
+      if (fromIdx === null || Number.isNaN(toIdx) || fromIdx === toIdx) return;
       syncStageMapFromDom();
       const [moved] = stageMap.splice(fromIdx, 1);
-      const targetIdx = insertAfter ? (fromIdx < toIdx ? toIdx : toIdx + 1) : (fromIdx < toIdx ? toIdx - 1 : toIdx);
-      stageMap.splice(Math.max(0, Math.min(stageMap.length, targetIdx)), 0, moved);
-      stageMap.forEach((r, pos) => { r.sort_order = (pos + 1) * 10; });
+      stageMap.splice(toIdx, 0, moved);
+      stageMap.forEach((row, i) => { row.sort_order = (i + 1) * 10; });
       rebuildStageLookupMaps(stageMap);
+      populateStageDropdowns();
       renderStageManageTable();
-      toast("Order updated — click Save All Changes to persist ✓", "info");
+      await persistStageOrderAndRows();
     });
     tr.addEventListener("dragend", () => {
       draggedStageRowIndex = null;
-      tbody.querySelectorAll("tr").forEach(r => r.classList.remove("dragging-row", "drag-over-top", "drag-over-bottom"));
+      tbody.querySelectorAll("tr").forEach(row => row.classList.remove("dragging-row", "drag-over-top", "drag-over-bottom"));
     });
   });
-
-  tbody.querySelectorAll(".row-save").forEach(b => b.addEventListener("click", () => saveStageRow(Number(b.dataset.idx))));
-  tbody.querySelectorAll(".row-delete").forEach(b => b.addEventListener("click", () => deleteStageRow(Number(b.dataset.idx))));
 }
 
-function syncStageMapFromDom() {
-  const rows = [...document.querySelectorAll("#stageManageTable tbody tr")];
-  rows.forEach((tr, i) => {
-    const orig = stageMap[Number(tr.dataset.idx)] || {};
-    stageMap[i] = {
-      ...orig,
-      user_id: activeStageTargetUserId || currentUser?.id,
-      stage: tr.querySelector(".sm-stage").value.trim(),
-      todo: tr.querySelector(".sm-todo").value.trim(),
-      grp: tr.querySelector(".sm-grp").value,
-      wa_template: tr.querySelector(".sm-wa").value,
-      email_template: tr.querySelector(".sm-email").value,
-      sort_order: (i + 1) * 10
-    };
-  });
-}
-
-async function saveStageRow(idx) {
-  if (!isAdminUser()) { toast("Only admin can edit stages", "error"); return; }
-  syncStageMapFromDom();
-  const r = stageMap[idx];
+async function persistStageOrderAndRows() {
+  if (!isAdminUser()) return false;
   const targetUserId = activeStageTargetUserId || currentUser?.id;
-  if (!r || !r.stage) { toast("Stage name is required", "error"); return; }
-  const payload = {
-    user_id: targetUserId,
-    stage: r.stage,
-    todo: r.todo,
-    grp: r.grp,
-    wa_template: r.wa_template,
-    email_template: r.email_template,
-    sort_order: r.sort_order ?? (idx + 1) * 10
-  };
-  if (r._isDraft || !r.id) {
-    const { data, error } = await supabaseClient.from("stage_map").insert([payload]).select("*").single();
-    if (error) { toast("Save failed: " + error.message, "error"); return; }
-    stageMap[idx] = data;
-  } else {
-    const { data, error } = await supabaseClient.from("stage_map").update(payload).eq("id", r.id).eq("user_id", targetUserId).select("*").single();
-    if (error) { toast("Save failed: " + error.message, "error"); return; }
-    stageMap[idx] = data;
-  }
-  toast("Stage saved ✓", "success");
-  await loadStageMap(targetUserId);
-}
+  if (!targetUserId) return false;
 
-async function deleteStageRow(idx) {
-  if (!isAdminUser()) { toast("Only admin can delete stages", "error"); return; }
-  const r = stageMap[idx];
-  const targetUserId = activeStageTargetUserId || currentUser?.id;
-  if (!r) return;
-  const ok = await siteConfirm(`Delete stage "${r.stage}"?`, { title: "Delete Stage", okText: "🗑 Delete", danger: true });
-  if (!ok) return;
-  if (!r._isDraft && r.id) {
-    const { error } = await supabaseClient.from("stage_map").delete().eq("id", r.id).eq("user_id", targetUserId);
-    if (error) { toast("Delete failed: " + error.message, "error"); return; }
+  for (let i = 0; i < stageMap.length; i++) {
+    const row = stageMap[i];
+    const sortOrder = (i + 1) * 10;
+    if (row._isDraft || String(row.id || "").startsWith("draft_")) {
+      const { data, error } = await supabaseClient
+        .from("stage_map")
+        .insert([{
+          user_id: targetUserId,
+          stage: row.stage,
+          todo: row.todo,
+          grp: row.grp || "active",
+          wa_template: row.wa_template ?? FALLBACK_WA_TPL,
+          email_template: row.email_template ?? FALLBACK_EMAIL_TPL,
+          sort_order: sortOrder
+        }])
+        .select("*")
+        .maybeSingle();
+      if (error) { toast("Save failed: " + error.message, "error"); return false; }
+      if (data) stageMap[i] = data;
+    } else {
+      const { error } = await supabaseClient
+        .from("stage_map")
+        .update({
+          stage: row.stage,
+          todo: row.todo,
+          grp: row.grp || "active",
+          wa_template: row.wa_template ?? FALLBACK_WA_TPL,
+          email_template: row.email_template ?? FALLBACK_EMAIL_TPL,
+          sort_order: sortOrder
+        })
+        .eq("id", row.id)
+        .eq("user_id", targetUserId);
+      if (error) { toast("Reorder save failed: " + error.message, "error"); return false; }
+      row.sort_order = sortOrder;
+    }
   }
-  stageMap.splice(idx, 1);
-  toast("Stage deleted ✓", "success");
-  await loadStageMap(targetUserId);
+  isUsingFallbackStages = false;
+  rebuildStageLookupMaps(stageMap);
+  renderDashboard(currentClients);
+  toast("Stage order & templates saved for user ✓", "success");
+  return true;
 }
 
 document.getElementById("addStageBtn").addEventListener("click", async () => {
-  if (!isAdminUser()) { toast("Only admin can add stages", "error"); return; }
+  if (!isAdminUser()) { toast("Only Admin can add stages", "error"); return; }
+  const targetUserId = activeStageTargetUserId || currentUser?.id;
   const stage = document.getElementById("newStageName").value.trim();
   const todo = document.getElementById("newStageTodo").value.trim();
   const grp = document.getElementById("newStageGroup").value;
-  const targetUserId = activeStageTargetUserId || currentUser?.id;
-  if (!stage) { toast("Enter stage name", "error"); return; }
-  const maxOrder = stageMap.reduce((m, r) => Math.max(m, r.sort_order || 0), 0);
+  if (!stage) return toast("Enter stage name", "error");
+  const nextOrder = (stageMap.length + 1) * 10;
   const { error } = await supabaseClient.from("stage_map").insert([{
     user_id: targetUserId,
-    stage,
-    todo,
-    grp,
+    stage, todo, grp,
     wa_template: FALLBACK_WA_TPL,
     email_template: FALLBACK_EMAIL_TPL,
-    sort_order: maxOrder + 10
+    sort_order: nextOrder
   }]);
-  if (error) { toast("Add failed: " + error.message, "error"); return; }
+  if (error) return toast("Failed: " + error.message, "error");
   document.getElementById("newStageName").value = "";
   document.getElementById("newStageTodo").value = "";
   toast("Stage added ✓", "success");
@@ -4999,10 +5037,13 @@ document.getElementById("addStageBtn").addEventListener("click", async () => {
 });
 
 document.getElementById("resetStageDefaultsBtn").addEventListener("click", async () => {
-  if (!isAdminUser()) { toast("Only admin can seed default stages", "error"); return; }
+  if (!isAdminUser()) return;
   const targetUserId = activeStageTargetUserId || currentUser?.id;
-  const ok = await siteConfirm("Seed default stages & templates for this user account?", { title: "Seed Default Stages", okText: "↺ Seed Defaults" });
+  const targetEmail = getTargetUserEmailById(targetUserId);
+  const ok = await siteConfirm(`Seed default stages & templates for ${targetEmail}? Existing stages for this user will be replaced.`, { title: "Seed Default Stages", okText: "↺ Seed Defaults", danger: true });
   if (!ok) return;
+  const { error: delErr } = await supabaseClient.from("stage_map").delete().eq("user_id", targetUserId);
+  if (delErr) { toast("Failed to clear stages: " + delErr.message, "error"); return; }
   const rows = DEFAULT_USER_STAGES.map((r, i) => ({
     user_id: targetUserId,
     stage: r.stage,
@@ -5012,38 +5053,56 @@ document.getElementById("resetStageDefaultsBtn").addEventListener("click", async
     email_template: FALLBACK_EMAIL_TPL,
     sort_order: (i + 1) * 10
   }));
-  const { error } = await supabaseClient.from("stage_map").insert(rows);
-  if (error) { toast("Seed failed: " + error.message, "error"); return; }
+  const { error: insErr } = await supabaseClient.from("stage_map").insert(rows);
+  if (insErr) { toast("Failed to seed defaults: " + insErr.message, "error"); return; }
   toast("Default stages seeded ✓", "success");
   await loadStageMap(targetUserId);
 });
 
-document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
-  if (!isAdminUser()) { toast("Only admin can save stages", "error"); return; }
-  syncStageMapFromDom();
+async function saveStageRow(idx) {
+  if (!isAdminUser()) return;
   const targetUserId = activeStageTargetUserId || currentUser?.id;
-  for (let i = 0; i < stageMap.length; i++) {
-    const r = stageMap[i];
-    if (!r.stage) continue;
-    const payload = {
-      user_id: targetUserId,
-      stage: r.stage,
-      todo: r.todo,
-      grp: r.grp,
-      wa_template: r.wa_template,
-      email_template: r.email_template,
-      sort_order: (i + 1) * 10
-    };
-    if (r._isDraft || !r.id) {
-      const { error } = await supabaseClient.from("stage_map").insert([payload]);
-      if (error) { toast("Save failed: " + error.message, "error"); return; }
-    } else {
-      const { error } = await supabaseClient.from("stage_map").update(payload).eq("id", r.id).eq("user_id", targetUserId);
-      if (error) { toast("Save failed: " + error.message, "error"); return; }
-    }
+  const tr = document.querySelector(`#stageManageTable tbody tr[data-row-idx="${idx}"]`);
+  const row = stageMap[idx];
+  const stage = tr.querySelector(".st-name").value.trim();
+  const todo = tr.querySelector(".st-todo").value.trim();
+  const grp = tr.querySelector(".st-grp").value;
+  const wa_template = tr.querySelector(".st-wa").value;
+  const email_template = tr.querySelector(".st-email").value;
+  const sort_order = (idx + 1) * 10;
+  if (!stage) return toast("Stage name cannot be empty", "error");
+
+  if (row?._isDraft || String(row?.id || "").startsWith("draft_")) {
+    const { error } = await supabaseClient.from("stage_map").insert([{ user_id: targetUserId, stage, todo, grp, wa_template, email_template, sort_order }]);
+    if (error) return toast("Save failed: " + error.message, "error");
+  } else {
+    const { error } = await supabaseClient.from("stage_map").update({ stage, todo, grp, wa_template, email_template, sort_order }).eq("id", row.id).eq("user_id", targetUserId);
+    if (error) return toast("Save failed: " + error.message, "error");
   }
-  toast("All stages & templates saved ✓", "success");
+  toast("Saved ✓", "success");
   await loadStageMap(targetUserId);
+}
+
+async function deleteStageRow(idx) {
+  if (!isAdminUser()) return;
+  const targetUserId = activeStageTargetUserId || currentUser?.id;
+  const row = stageMap[idx];
+  if (!row) return;
+  const ok = await siteConfirm(`Delete stage "${row.stage}"?`, { title: "Delete Stage", okText: "🗑 Delete", danger: true });
+  if (!ok) return;
+  if (!row._isDraft && !String(row.id || "").startsWith("draft_")) {
+    const { error } = await supabaseClient.from("stage_map").delete().eq("id", row.id).eq("user_id", targetUserId);
+    if (error) return toast("Delete failed: " + error.message, "error");
+  }
+  toast("Deleted ✓", "success");
+  await loadStageMap(targetUserId);
+}
+
+document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
+  if (!isAdminUser()) return;
+  syncStageMapFromDom();
+  const ok = await persistStageOrderAndRows();
+  if (ok) await loadStageMap(activeStageTargetUserId || currentUser?.id);
 });
 </script>
 </body>
