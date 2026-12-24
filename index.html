@@ -3581,6 +3581,27 @@ async function requestRateEdit(id, loginCtx = null) {
   await refreshAll();
 }
 
+async function reassignRateEdit(id, loginCtx = null) {
+  if (!isAdminUser()) return;
+  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const c = currentClients.find(x => String(x.id) === String(id));
+  if (!c || !targetEmail) return;
+  const eff = getEffectiveClientForLogin(c, targetEmail);
+  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  nextLog.push({ text: `[${currentUser?.email || "admin"}] Reassigned Bottom Rate edit for ${targetEmail}`, by: currentUser?.email || "admin", at: new Date().toISOString() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
+    bottom_rate_edits_used: 0,
+    bottom_rate_edit_allowance: Math.max(1, parseInt(eff.bottom_rate_edit_allowance ?? 1, 10) || 1),
+    bottom_rate_edit_requested: false,
+    remark_log: nextLog,
+    _isolateToLogin: true
+  });
+  if (error) { toast("Reassign failed: " + error.message, "error"); return; }
+  editingRateRowId = null;
+  toast(`Bottom Rate edit reassigned for ${targetEmail} ✓`, "success");
+  await refreshAll();
+}
+
 function renderFeesAcceptedCell(c, admin, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   if (!canViewRestrictedColumn(c, "fees_accepted", targetEmail)) return `<span class="masked-val">—</span>`;
@@ -3621,6 +3642,27 @@ async function requestFeesEdit(id, loginCtx = null) {
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted_edit_requested: true, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Request failed: " + error.message, "error"); return; }
   toast("Fees Accepted edit requested ✓", "success");
+  await refreshAll();
+}
+
+async function reassignFeesEdit(id, loginCtx = null) {
+  if (!isAdminUser()) return;
+  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const c = currentClients.find(x => String(x.id) === String(id));
+  if (!c || !targetEmail) return;
+  const eff = getEffectiveClientForLogin(c, targetEmail);
+  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  nextLog.push({ text: `[${currentUser?.email || "admin"}] Reassigned Fees Accepted edit for ${targetEmail}`, by: currentUser?.email || "admin", at: new Date().toISOString() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
+    fees_accepted_edits_used: 0,
+    fees_accepted_edit_allowance: Math.max(1, parseInt(eff.fees_accepted_edit_allowance ?? 1, 10) || 1),
+    fees_accepted_edit_requested: false,
+    remark_log: nextLog,
+    _isolateToLogin: true
+  });
+  if (error) { toast("Reassign failed: " + error.message, "error"); return; }
+  editingFeesRowId = null;
+  toast(`Fees Accepted edit reassigned for ${targetEmail} ✓`, "success");
   await refreshAll();
 }
 
@@ -3776,6 +3818,8 @@ function bindTableRowEvents(root, filteredClients) {
   root.querySelectorAll(".approve-btn").forEach(b => b.addEventListener("click", () => approveClient(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".not-approve-btn").forEach(b => b.addEventListener("click", () => notApproveClient(b.dataset.id, b.dataset.ctx)));
   if (admin) {
+    root.querySelectorAll(".rate-reassign-btn").forEach(b => b.addEventListener("click", () => reassignRateEdit(b.dataset.id, b.dataset.ctx)));
+    root.querySelectorAll(".fees-reassign-btn").forEach(b => b.addEventListener("click", () => reassignFeesEdit(b.dataset.id, b.dataset.ctx)));
     root.querySelectorAll(".reassign-btn").forEach(b => b.addEventListener("click", () => openReassignModal([b.dataset.id])));
     root.querySelectorAll(".copy-btn").forEach(b => b.addEventListener("click", () => copyClientToUser(b.dataset.id)));
     root.querySelectorAll(".edit-btn").forEach(b => b.addEventListener("click", () => loadForEdit(b.dataset.id)));
