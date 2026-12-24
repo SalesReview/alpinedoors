@@ -2337,10 +2337,26 @@ function syncAdminOnlyFormFields() {
   });
   document.querySelectorAll(".custom-col-form-input").forEach(inp => { inp.disabled = !admin; });
 }
-function parseRemarkLog(rawLog) {
-  if (Array.isArray(rawLog)) return rawLog;
-  if (typeof rawLog === "string" && rawLog.trim()) {
-    try { const parsed = JSON.parse(rawLog); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+function parseRemarkLog(rawLog, loginCtx = null) {
+  let parsed = rawLog;
+  if (typeof parsed === "string" && parsed.trim()) {
+    try { parsed = JSON.parse(parsed); } catch { return []; }
+  }
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === "object") {
+    const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+    if (email && Array.isArray(parsed[email])) return parsed[email];
+    const merged = [];
+    Object.entries(parsed).forEach(([owner, entries]) => {
+      if (!Array.isArray(entries)) return;
+      entries.forEach(item => {
+        if (item && typeof item === "object") {
+          merged.push({ ...item, by: item.by || owner });
+        }
+      });
+    });
+    merged.sort((a, b) => String(a?.at || "").localeCompare(String(b?.at || "")));
+    return merged;
   }
   return [];
 }
