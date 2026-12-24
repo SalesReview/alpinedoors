@@ -2484,12 +2484,20 @@ function getLoginFieldOverrides(c, loginEmail) {
 function getEffectiveClientForLogin(c, loginEmail = null) {
   const targetEmail = String(loginEmail || currentUser?.email || "").trim().toLowerCase();
   if (!targetEmail) return c;
-  const overrides = parseJsonObjectSafe(getLoginFieldOverrides(c, targetEmail));
+  const dbOverridesRoot = parseJsonObjectSafe(c.user_overrides);
+  const overrides = parseJsonObjectSafe(dbOverridesRoot[targetEmail]);
   const approvedForThisLogin = isApprovedForLogin(c, targetEmail);
   const effective = { ...c, ...overrides, approved: approvedForThisLogin, _loginContext: targetEmail };
-  if (!Array.isArray(overrides.remark_log) || overrides.remark_log.length === 0) {
-    effective.remark_log = c.remark_log;
+
+  const rawLogObj = parseJsonObjectSafe(c.remark_log);
+  if (Array.isArray(rawLogObj[targetEmail])) {
+    effective.remark_log = rawLogObj[targetEmail];
+  } else if (Array.isArray(overrides.remark_log)) {
+    effective.remark_log = overrides.remark_log;
+  } else {
+    effective.remark_log = [];
   }
+
   if (overrides.done_stage && !overrides.todo_stage) {
     const mapped = todoForStage(overrides.done_stage);
     if (mapped) effective.todo_stage = mapped;
@@ -3323,10 +3331,18 @@ async function fetchClients() {
 function getUserAccessibleClients(clients) {
   if (isAdminUser()) return clients;
   const email = (currentUser?.email || "").trim().toLowerCase();
+  const seenIds = new Set();
   return clients.filter(c => {
+    const idKey = String(c.id ?? "");
+    if (idKey && seenIds.has(idKey)) return false;
     if (isHiddenForLogin(c, email)) return false;
     const owners = getAssignedOwners(c);
-    return owners.length > 0 ? owners.includes(email) : String(c.created_by || "").trim().toLowerCase() === email;
+    const matches = owners.length > 0
+      ? owners.includes(email)
+      : String(c.created_by || "").trim().toLowerCase() === email;
+    if (!matches) return false;
+    if (idKey) seenIds.add(idKey);
+    return true;
   });
 }
 
@@ -3908,17 +3924,25 @@ function bindTableRowEvents(root, filteredClients) {
 
 function renderAdminSeparateLoginTables(allClients) {
   const loginEmails = [...new Set([
-    ...knownUsers.map(u => u.email),
+    ...knownUsers.map(u => String(u.email || "").trim().toLowerCase()),
     ...allClients.flatMap(c => getAssignedOwners(c)),
-    ...allClients.map(c => String(c.created_by || "").trim().toLowerCase()).filter(Boolean)
-  ])];
+    ...allClients.map(c => String(c.created_by || "").trim().toLowerCase())
+  ].filter(Boolean))];
 
   adminLoginTablesContainer.innerHTML = loginEmails.map((loginEmail, idx) => {
+    const seenIds = new Set();
     const loginRows = allClients.filter(c => {
+      const idKey = String(c.id ?? "");
+      if (idKey && seenIds.has(idKey)) return false;
       if (isHiddenForLogin(c, loginEmail)) return false;
       if (!showNoResponse && isRowAutoHidden(c, loginEmail)) return false;
       const owners = getAssignedOwners(c);
-      return owners.length ? owners.includes(loginEmail) : String(c.created_by || "").trim().toLowerCase() === loginEmail;
+      const matches = owners.length
+        ? owners.includes(loginEmail)
+        : String(c.created_by || "").trim().toLowerCase() === loginEmail;
+      if (!matches) return false;
+      if (idKey) seenIds.add(idKey);
+      return true;
     });
 
     const headerCells =
