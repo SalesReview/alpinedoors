@@ -1956,7 +1956,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   <section id="tab-manageStages" class="tab-panel">
     <h2>⚙️ Your Stages, To-Dos, WhatsApp & Email Templates</h2>
     <p style="color:#6b5d52;margin-bottom:8px;font-size:14px">
-      Saved per logged-in user in Supabase. Drag any stage row using <b>⋮⋮</b> to reorder, then click <b>Save All Changes</b>.
+      Saved strictly per logged-in user in Supabase. Edits to your stages, to-dos, or templates never affect other users. Drag any stage row using <b>⋮⋮</b> to reorder, then click <b>Save All Changes</b>.
     </p>
     <p style="color:#6b5d52;margin-bottom:16px;font-size:12.5px">
       Placeholders: <code>{contact}</code>, <code>{contact_person}</code>, <code>{client_name}</code>, <code>{site_name}</code>, <code>{company}</code>, <code>{phone}</code>, <code>{email}</code>, <code>{stage}</code>, <code>{todo}</code>, <code>{followup}</code>, <code>{bottom_rate}</code>, <code>{fees_accepted}</code>, <code>{remark}</code>, <code>{notes}</code>
@@ -2054,7 +2054,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   </div>
 </div>
 
-<!-- Google Sites-safe Confirm / Prompt Modal (replaces sandbox-blocked confirm() & prompt()) -->
 <div id="siteDialogModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="siteDialogTitle">
   <div class="modal-card">
     <h3 id="siteDialogTitle">Confirm Action</h3>
@@ -2070,7 +2069,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   </div>
 </div>
 
-<!-- Google Sites-safe Link / Launch Fallback Modal (when window.open is blocked) -->
 <div id="siteLinkModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="siteLinkTitle">
   <div class="modal-card">
     <h3 id="siteLinkTitle">Open External Link</h3>
@@ -2316,6 +2314,8 @@ let customColumnsMeta = [];
 
 /* ============ IN-MEMORY STATE (SUPABASE BACKED) ============ */
 let stageMap = [];
+let isUsingFallbackStages = false;
+let stageById = {};
 let stageToTodo = {};
 let stageToWA = {};
 let stageToEmail = {};
@@ -3177,37 +3177,70 @@ function formatPlainTextCell(val) {
   return raw === "—" ? `<span class="masked-val">—</span>` : escapeHtml(raw);
 }
 
-/* ============ PER-USER STAGES, TO-DOS, WA & EMAIL TEMPLATES ============ */
+/* ============ STRICTLY PER-USER STAGES, TO-DOS, WA & EMAIL TEMPLATES ============ */
+function rebuildStageLookupMaps(rows) {
+  stageById = {};
+  stageToTodo = {};
+  stageToWA = {};
+  stageToEmail = {};
+  deadStages = new Set();
+
+  (rows || []).forEach(r => {
+    const stageName = String(r.stage || "").trim();
+    if (!stageName) return;
+    if (r.id !== undefined && r.id !== null) {
+      stageById[String(r.id)] = r;
+    }
+    stageToTodo[stageName] = r.todo || "";
+    stageToWA[stageName] = r.wa_template || FALLBACK_WA_TPL;
+    stageToEmail[stageName] = r.email_template || FALLBACK_EMAIL_TPL;
+    if (r.grp === "dead") deadStages.add(stageName);
+  });
+}
+
 async function loadStageMap() {
   if (!currentUser?.id) return;
 
-  let { data, error } = await supabaseClient
+  const { data, error } = await supabaseClient
     .from("stage_map")
     .select("*")
     .eq("user_id", currentUser.id)
-    .order("sort_order", { ascending: true });
+    .order("sort_order", { ascending: true })
+    .order("id", { ascending: true });
 
   if (error) { toast("Failed to load user stages: " + error.message, "error"); return; }
 
-  if (!data || data.length === 0) {
+  if (data && data.length > 0) {
+    isUsingFallbackStages = false;
+    stageMap = data.map(r => ({ ...r, user_id: currentUser.id }));
+  } else {
+    // Read-only starter view for UI preview; never mutates another user's rows and
+    // omits DB IDs so saving always creates strictly isolated rows for currentUser.id.
     const fallback = await supabaseClient
       .from("stage_map")
-      .select("*")
+      .select("stage, todo, grp, wa_template, email_template, sort_order")
       .is("user_id", null)
       .order("sort_order", { ascending: true });
-    if (!fallback.error && fallback.data && fallback.data.length > 0) data = fallback.data;
+
+    const starter = (!fallback.error && fallback.data && fallback.data.length > 0)
+      ? fallback.data
+      : DEFAULT_USER_STAGES;
+
+    isUsingFallbackStages = true;
+    stageMap = starter.map((r, i) => ({
+      id: `draft_${i + 1}`,
+      _isDraft: true,
+      user_id: currentUser.id,
+      stage: r.stage,
+      todo: r.todo,
+      grp: r.grp || "active",
+      wa_template: r.wa_template || FALLBACK_WA_TPL,
+      email_template: r.email_template || FALLBACK_EMAIL_TPL,
+      sort_order: r.sort_order ?? (i + 1) * 10
+    }));
   }
 
-  stageMap = data || [];
-  stageToTodo = {}; stageToWA = {}; stageToEmail = {};
-  deadStages = new Set();
-  stageMap.forEach(r => {
-    stageToTodo[r.stage] = r.todo;
-    stageToWA[r.stage] = r.wa_template || FALLBACK_WA_TPL;
-    stageToEmail[r.stage] = r.email_template || FALLBACK_EMAIL_TPL;
-    if (r.grp === "dead") deadStages.add(r.stage);
-  });
-
+  rebuildStageLookupMaps(stageMap);
   populateStageDropdowns();
   renderStageManageTable();
   renderDashboard(currentClients);
@@ -3219,7 +3252,7 @@ function emailForStage(s) { return stageToEmail[s] || FALLBACK_EMAIL_TPL; }
 function populateStageDropdowns() {
   stageSelect.innerHTML = `<option value="">— select stage —</option>` +
     stageMap.map(r => `<option value="${escapeHtml(r.stage)}">${escapeHtml(r.stage)}</option>`).join("");
-  const allTodos = [...new Set(stageMap.map(r => r.todo))].sort();
+  const allTodos = [...new Set(stageMap.map(r => r.todo).filter(Boolean))].sort();
   const currentTodo = todoSelect.value;
   todoSelect.innerHTML = `<option value="">— none —</option>` + allTodos.map(t => `<option>${escapeHtml(t)}</option>`).join("");
   if (currentTodo) todoSelect.value = currentTodo;
@@ -3326,6 +3359,7 @@ loginForm.addEventListener("submit", async (e) => {
 document.getElementById("logoutBtn").addEventListener("click", async () => {
   await supabaseClient.auth.signOut();
   currentUser = null; pendingRenewalUser = null; customDashboardBlocks = []; pinnedTopStages = []; personalTodos = [];
+  stageMap = []; stageById = {}; stageToTodo = {}; stageToWA = {}; stageToEmail = {}; deadStages = new Set(); isUsingFallbackStages = false;
   supabaseLoginValidityByEmail = {};
   selectedLeadIds.clear(); editingRateRowId = null; editingFeesRowId = null; editingRemarkRowId = null; editingFieldCell = null;
   recentRemarkLogByClientId = {};
@@ -4477,7 +4511,7 @@ async function deleteClient(id, fromForm = false) {
   await refreshAll();
 }
 
-/* ============ PER-USER MANAGE STAGES & TEMPLATES ============ */
+/* ============ STRICTLY PER-USER MANAGE STAGES & TEMPLATES ============ */
 let draggedStageRow = null;
 function attachStageRowDragListeners(tr) {
   const handle = tr.querySelector(".drag-handle-cell");
@@ -4500,7 +4534,8 @@ function renderStageManageTable() {
   tbody.innerHTML = "";
   stageMap.forEach((r, idx) => {
     const tr = document.createElement("tr");
-    tr.dataset.id = r.id;
+    tr.dataset.id = String(r.id);
+    tr.dataset.draft = r._isDraft ? "1" : "0";
     tr.draggable = true;
     tr.innerHTML = `
       <td class="drag-handle-cell">⋮⋮</td>
@@ -4519,8 +4554,11 @@ function renderStageManageTable() {
 }
 
 function readStageRow(tr, sortOrder) {
+  const rawId = tr.dataset.id;
+  const isDraft = tr.dataset.draft === "1" || String(rawId || "").startsWith("draft_");
   return {
-    id: Number(tr.dataset.id),
+    id: isDraft ? null : Number(rawId),
+    isDraft,
     stage: tr.querySelector(".st-stage").value.trim(),
     todo: tr.querySelector(".st-todo").value.trim(),
     grp: tr.querySelector(".st-grp").value,
@@ -4531,15 +4569,22 @@ function readStageRow(tr, sortOrder) {
 }
 
 async function saveSingleStage(tr) {
+  if (!currentUser?.id) return;
   const rows = [...document.querySelectorAll("#stageManageTable tbody tr")];
   const row = readStageRow(tr, (rows.indexOf(tr) + 1) * 10);
   if (!row.stage || !row.todo) { toast("Stage and To-Do are required", "error"); return; }
-  const existing = stageMap.find(s => Number(s.id) === row.id);
-  if (existing && existing.user_id === currentUser.id) {
-    const { error } = await supabaseClient.from("stage_map").update({ stage: row.stage, todo: row.todo, grp: row.grp, wa_template: row.wa_template, email_template: row.email_template, sort_order: row.sort_order }).eq("id", row.id).eq("user_id", currentUser.id);
+  const existing = !row.isDraft && row.id ? stageMap.find(s => !s._isDraft && Number(s.id) === row.id && s.user_id === currentUser.id) : null;
+  if (existing) {
+    const { error } = await supabaseClient
+      .from("stage_map")
+      .update({ stage: row.stage, todo: row.todo, grp: row.grp, wa_template: row.wa_template, email_template: row.email_template, sort_order: row.sort_order })
+      .eq("id", row.id)
+      .eq("user_id", currentUser.id);
     if (error) { toast("Save failed: " + error.message, "error"); return; }
   } else {
-    const { error } = await supabaseClient.from("stage_map").insert([{ user_id: currentUser.id, stage: row.stage, todo: row.todo, grp: row.grp, wa_template: row.wa_template, email_template: row.email_template, sort_order: row.sort_order }]);
+    const { error } = await supabaseClient
+      .from("stage_map")
+      .insert([{ user_id: currentUser.id, stage: row.stage, todo: row.todo, grp: row.grp, wa_template: row.wa_template, email_template: row.email_template, sort_order: row.sort_order }]);
     if (error) { toast("Save failed: " + error.message, "error"); return; }
   }
   toast(`Saved "${row.stage}" for your account ✓`, "success");
@@ -4547,16 +4592,27 @@ async function saveSingleStage(tr) {
 }
 
 async function deleteStageRow(tr) {
-  const id = Number(tr.dataset.id);
-  const ok = await siteConfirm("Delete this stage?", { title: "Delete Stage", okText: "🗑 Delete", danger: true });
+  if (!currentUser?.id) return;
+  const row = readStageRow(tr, 0);
+  const ok = await siteConfirm("Delete this stage from your account?", { title: "Delete Stage", okText: "🗑 Delete", danger: true });
   if (!ok) return;
-  const { error } = await supabaseClient.from("stage_map").delete().eq("id", id).eq("user_id", currentUser.id);
+  if (row.isDraft || !row.id) {
+    stageMap = stageMap.filter(s => String(s.id) !== String(tr.dataset.id));
+    rebuildStageLookupMaps(stageMap);
+    populateStageDropdowns();
+    renderStageManageTable();
+    renderDashboard(currentClients);
+    toast("Stage removed ✓", "success");
+    return;
+  }
+  const { error } = await supabaseClient.from("stage_map").delete().eq("id", row.id).eq("user_id", currentUser.id);
   if (error) { toast("Delete failed: " + error.message, "error"); return; }
   toast("Stage deleted ✓", "success");
   await loadStageMap();
 }
 
 document.getElementById("addStageBtn").addEventListener("click", async () => {
+  if (!currentUser?.id) return;
   const stage = document.getElementById("newStageName").value.trim();
   const todo = document.getElementById("newStageTodo").value.trim();
   const grp = document.getElementById("newStageGroup").value;
@@ -4567,14 +4623,16 @@ document.getElementById("addStageBtn").addEventListener("click", async () => {
   }]);
   if (error) { toast("Add failed: " + error.message, "error"); return; }
   document.getElementById("newStageName").value = ""; document.getElementById("newStageTodo").value = "";
-  toast(`Added "${stage}" ✓`, "success");
+  toast(`Added "${stage}" for your account ✓`, "success");
   await loadStageMap();
 });
 
 document.getElementById("resetStageDefaultsBtn").addEventListener("click", async () => {
   if (!currentUser?.id) return;
-  const ok = await siteConfirm("Seed default stages & templates for your account?", { title: "Seed Defaults", okText: "Seed" });
+  const ok = await siteConfirm("Replace your account's stages & templates with default starters? (Other users are unaffected.)", { title: "Seed Defaults", okText: "Seed" });
   if (!ok) return;
+  const { error: delErr } = await supabaseClient.from("stage_map").delete().eq("user_id", currentUser.id);
+  if (delErr) { toast("Reset failed: " + delErr.message, "error"); return; }
   const rows = DEFAULT_USER_STAGES.map(s => ({ ...s, user_id: currentUser.id, wa_template: FALLBACK_WA_TPL, email_template: FALLBACK_EMAIL_TPL }));
   const { error } = await supabaseClient.from("stage_map").insert(rows);
   if (error) { toast("Seed failed: " + error.message, "error"); return; }
@@ -4583,16 +4641,23 @@ document.getElementById("resetStageDefaultsBtn").addEventListener("click", async
 });
 
 document.getElementById("saveAllStagesBtn").addEventListener("click", async () => {
+  if (!currentUser?.id) return;
   const trs = [...document.querySelectorAll("#stageManageTable tbody tr")];
   const rows = trs.map((tr, i) => readStageRow(tr, (i + 1) * 10));
   if (rows.some(r => !r.stage || !r.todo)) { toast("Every row needs Stage and To-Do", "error"); return; }
   for (const r of rows) {
-    const existing = stageMap.find(s => Number(s.id) === r.id);
-    if (existing && existing.user_id === currentUser.id) {
-      const { error } = await supabaseClient.from("stage_map").update({ stage: r.stage, todo: r.todo, grp: r.grp, wa_template: r.wa_template, email_template: r.email_template, sort_order: r.sort_order }).eq("id", r.id).eq("user_id", currentUser.id);
+    const existing = !r.isDraft && r.id ? stageMap.find(s => !s._isDraft && Number(s.id) === r.id && s.user_id === currentUser.id) : null;
+    if (existing) {
+      const { error } = await supabaseClient
+        .from("stage_map")
+        .update({ stage: r.stage, todo: r.todo, grp: r.grp, wa_template: r.wa_template, email_template: r.email_template, sort_order: r.sort_order })
+        .eq("id", r.id)
+        .eq("user_id", currentUser.id);
       if (error) { toast("Save failed: " + error.message, "error"); return; }
     } else {
-      const { error } = await supabaseClient.from("stage_map").insert([{ user_id: currentUser.id, stage: r.stage, todo: r.todo, grp: r.grp, wa_template: r.wa_template, email_template: r.email_template, sort_order: r.sort_order }]);
+      const { error } = await supabaseClient
+        .from("stage_map")
+        .insert([{ user_id: currentUser.id, stage: r.stage, todo: r.todo, grp: r.grp, wa_template: r.wa_template, email_template: r.email_template, sort_order: r.sort_order }]);
       if (error) { toast("Save failed: " + error.message, "error"); return; }
     }
   }
