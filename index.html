@@ -911,6 +911,31 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   padding: 4px 10px;
   border-radius: 999px;
 }
+.login-validity-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.login-validity-date-input {
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-size: 12px;
+  background: #fdfbf9;
+  color: var(--text);
+}
+.login-validity-save-btn {
+  background: var(--brand);
+  color: #fff;
+  border: none;
+  padding: 6px 11px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.login-validity-save-btn:hover { background: var(--brand-dark); }
 
 .table-wrap {
   overflow-x: auto;
@@ -2228,7 +2253,13 @@ siteLinkModal.addEventListener("click", (e) => { if (e.target === siteLinkModal)
 /* ============ CONFIG (SUPABASE ONLY — ZERO localStorage) ============ */
 const SUPABASE_URL = "https://wahxxiwtutjwxtedcedb.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable__S08Yx-z66ewIrpwSx7w5Q_9kk94BFK";
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true
+  }
+});
 
 const ADMIN_EMAIL = "salesreviewmanagement@gmail.com";
 const AUTO_HIDE_DAYS = 14;
@@ -2806,7 +2837,17 @@ function matchesCustomDashboardBlock(c, block, loginCtx = null) {
   return true;
 }
 
-/* ============ LOGIN VALIDITY (SUPABASE ONLY) ============ */
+/* ============ LOGIN VALIDITY (SUPABASE ONLY — ADMIN-ONLY CONTROL) ============ */
+async function loadAllUsersLoginValidity() {
+  const { data, error } = await supabaseClient.from("profiles").select("email, login_valid_until");
+  if (error || !Array.isArray(data)) return;
+  data.forEach(row => {
+    const email = normEmail(row.email);
+    if (!email || isAdminEmail(email)) return;
+    supabaseLoginValidityByEmail[email] = row.login_valid_until ? String(row.login_valid_until).slice(0, 10) : "";
+  });
+}
+
 async function getUserLoginValidUntil(user) {
   const email = normEmail(user?.email);
   if (!email || isAdminEmail(email)) return null;
@@ -2822,6 +2863,7 @@ function isLoginDateExpired(validUntilStr) {
 }
 
 async function setOwnersLoginValidUntil(ownerEmails, validUntilDate) {
+  if (!isAdminUser()) return;
   const cleanDate = String(validUntilDate || "").trim().slice(0, 10);
   if (!cleanDate) return;
   const targets = (ownerEmails || []).map(normEmail).filter(e => e && !isAdminEmail(e));
@@ -2830,6 +2872,20 @@ async function setOwnersLoginValidUntil(ownerEmails, validUntilDate) {
     const { error } = await supabaseClient.from("profiles").update({ login_valid_until: cleanDate }).eq("email", email);
     if (error) toast(`Failed to update login validity for ${email}: ` + error.message, "error");
   }
+}
+
+async function saveAdminLoginValidityForEmail(loginEmail, validUntilDate) {
+  if (!isAdminUser()) return;
+  const email = normEmail(loginEmail);
+  if (!email || isAdminEmail(email)) return;
+  const cleanDate = validUntilDate ? String(validUntilDate).trim().slice(0, 10) : null;
+  const { error } = await supabaseClient.from("profiles").update({ login_valid_until: cleanDate }).eq("email", email);
+  if (error) {
+    toast(`Failed to update login validity for ${email}: ` + error.message, "error");
+    return;
+  }
+  supabaseLoginValidityByEmail[email] = cleanDate || "";
+  toast(cleanDate ? `Login validity for ${email} set to ${fmtDate(cleanDate)} ✓` : `Cleared login validity for ${email} ✓`, "success");
 }
 
 renewLoginBtn.addEventListener("click", async () => {
@@ -3270,6 +3326,7 @@ loginForm.addEventListener("submit", async (e) => {
 document.getElementById("logoutBtn").addEventListener("click", async () => {
   await supabaseClient.auth.signOut();
   currentUser = null; pendingRenewalUser = null; customDashboardBlocks = []; pinnedTopStages = []; personalTodos = [];
+  supabaseLoginValidityByEmail = {};
   selectedLeadIds.clear(); editingRateRowId = null; editingFeesRowId = null; editingRemarkRowId = null; editingFieldCell = null;
   recentRemarkLogByClientId = {};
   renewLoginBox.style.display = "none"; loginValidUntilBadge.style.display = "none";
@@ -3348,6 +3405,7 @@ async function showApp(user, skipExpiryCheck = false) {
 
   await fetchUserDashboardPreferences(user);
   await loadKnownUsers();
+  if (admin) await loadAllUsersLoginValidity();
   await loadOwnerColumnPermissions();
   await loadCustomClientColumns();
   syncAdminOnlyFormFields();
@@ -3365,6 +3423,15 @@ async function showApp(user, skipExpiryCheck = false) {
 (async () => {
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (session?.user) await showApp(session.user, false);
+  supabaseClient.auth.onAuthStateChange(async (event, session) => {
+    if (event === "SIGNED_OUT") {
+      currentUser = null;
+      appScreen.classList.remove("active");
+      loginScreen.classList.add("active");
+    } else if (session?.user && !currentUser) {
+      await showApp(session.user, false);
+    }
+  });
 })();
 
 /* ============ TABS ============ */
@@ -4133,10 +4200,21 @@ function renderAdminSeparateLoginTables(allClients) {
       `<th data-col="select_lead" style="width:36px;text-align:center;">Sel</th>` +
       ALL_CLIENT_COLUMNS.map(col => `<th data-col="${escapeHtml(col.key)}">${escapeHtml(col.label)}</th>`).join("");
 
+    const validityControl = isAdminEmail(loginEmail)
+      ? `<span class="login-table-section-meta">Admin Login</span>`
+      : `<div class="login-validity-bar">
+           <label style="font-size:12px;font-weight:600;color:#52321c;">Login Valid Until:</label>
+           <input type="date" class="login-validity-date-input" data-validity-email="${escapeHtml(loginEmail)}" value="${escapeHtml(supabaseLoginValidityByEmail[loginEmail] || "")}" />
+           <button type="button" class="login-validity-save-btn" data-save-validity-email="${escapeHtml(loginEmail)}">💾 Save Validity</button>
+         </div>`;
+
     return `<div class="login-table-section" id="loginTableSec-${idx}">
       <div class="login-table-section-header">
         <div class="login-table-section-title">👤 Login Table: ${escapeHtml(loginEmail)}</div>
-        <div class="login-table-section-meta">${loginRows.length} lead(s)</div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          ${validityControl}
+          <div class="login-table-section-meta">${loginRows.length} lead(s)</div>
+        </div>
       </div>
       <div class="table-wrap">
         <table class="clients-data-table admin-per-login-table">
@@ -4148,6 +4226,14 @@ function renderAdminSeparateLoginTables(allClients) {
       </div>
     </div>`;
   }).join("");
+
+  adminLoginTablesContainer.querySelectorAll(".login-validity-save-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const email = normEmail(btn.dataset.saveValidityEmail);
+      const inp = adminLoginTablesContainer.querySelector(`.login-validity-date-input[data-validity-email="${CSS.escape(email)}"]`);
+      await saveAdminLoginValidityForEmail(email, inp ? inp.value : "");
+    });
+  });
 
   bindTableRowEvents(adminLoginTablesContainer, getFilteredClients());
 }
