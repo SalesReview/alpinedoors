@@ -2400,6 +2400,42 @@ function syncAdminOnlyFormFields() {
   });
   document.querySelectorAll(".custom-col-form-input").forEach(inp => { inp.disabled = !admin; });
 }
+function parseRemarkLog(rawLog, loginCtx = null) {
+  let parsed = rawLog;
+  if (typeof parsed === "string" && parsed.trim()) {
+    try { parsed = JSON.parse(parsed); } catch { return []; }
+  }
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === "object") {
+    const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+    if (email && Array.isArray(parsed[email]) && parsed[email].length) {
+      return parsed[email];
+    }
+    const merged = [];
+    Object.entries(parsed).forEach(([owner, entries]) => {
+      if (!Array.isArray(entries)) return;
+      entries.forEach(item => {
+        if (item && typeof item === "object") {
+          merged.push({ ...item, by: item.by || owner });
+        }
+      });
+    });
+    merged.sort((a, b) => String(a?.at || "").localeCompare(String(b?.at || "")));
+    return merged;
+  }
+  return [];
+}
+function formatRemarkLogSummary(c, loginCtx = null) {
+  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const eff = getEffectiveClientForLogin(c, targetEmail);
+  const rawObj = parseJsonObjectSafe(c.remark_log);
+  const sourceLog = (Array.isArray(rawObj[targetEmail]) && rawObj[targetEmail].length)
+    ? rawObj[targetEmail]
+    : (eff.remark_log ?? c.remark_log);
+  const logs = parseRemarkLog(sourceLog, targetEmail);
+  if (logs.length === 0) return eff.remark || "";
+  return logs.map(item => `[${fmtDateTime(item.at)}] ${item.text || ""}${item.by ? ` (${item.by})` : ""}`).join(" | ");
+}
 function parseJsonObjectSafe(val) {
   if (val && typeof val === "object" && !Array.isArray(val)) return val;
   if (typeof val === "string" && val.trim()) {
@@ -2409,87 +2445,6 @@ function parseJsonObjectSafe(val) {
     } catch { /* ignore */ }
   }
   return {};
-}
-function parseRemarkLog(rawLog, loginCtx = null) {
-  let parsed = rawLog;
-  if (typeof parsed === "string" && parsed.trim()) {
-    try { parsed = JSON.parse(parsed); } catch { return []; }
-  }
-  const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
-  if (Array.isArray(parsed)) return parsed;
-  if (parsed && typeof parsed === "object") {
-    if (email && Array.isArray(parsed[email])) return parsed[email];
-    return [];
-  }
-  return [];
-}
-
-/* ============ REMARK LOG SYNC HELPERS ============ */
-function getAllRemarkLogMaps(c) {
-  const merged = {};
-  const baseLog = c?.remark_log;
-
-  if (Array.isArray(baseLog) && baseLog.length) {
-    const fallbackOwner = (getAssignedOwners(c)[0] || c?.created_by || "shared").toLowerCase();
-    merged[fallbackOwner] = baseLog.slice();
-  } else if (baseLog && typeof baseLog === "object") {
-    Object.entries(baseLog).forEach(([k, v]) => {
-      if (Array.isArray(v)) merged[String(k).trim().toLowerCase()] = v.slice();
-    });
-  }
-
-  const overridesRoot = parseJsonObjectSafe(c?.user_overrides);
-  Object.entries(overridesRoot).forEach(([email, ov]) => {
-    const cleanEmail = String(email || "").trim().toLowerCase();
-    const ovLog = ov?.remark_log;
-    if (Array.isArray(ovLog)) {
-      merged[cleanEmail] = ovLog.slice();
-    } else if (ovLog && typeof ovLog === "object") {
-      Object.entries(ovLog).forEach(([k, v]) => {
-        if (Array.isArray(v)) merged[String(k).trim().toLowerCase()] = v.slice();
-      });
-    }
-  });
-
-  return merged;
-}
-
-function getScopedRemarkLogArray(c, targetEmail) {
-  const email = String(targetEmail || currentUser?.email || "").trim().toLowerCase();
-  const allMaps = getAllRemarkLogMaps(c);
-  if (email && Array.isArray(allMaps[email])) return allMaps[email];
-  return [];
-}
-
-function buildSyncedRemarkLogMap(baseClient, primaryEmail, newEntry, syncToOtherOwners = true) {
-  const map = getAllRemarkLogMaps(baseClient);
-  const cleanPrimary = String(primaryEmail || currentUser?.email || "").trim().toLowerCase();
-
-  if (cleanPrimary) {
-    map[cleanPrimary] = [...(map[cleanPrimary] || []), newEntry];
-  }
-
-  if (syncToOtherOwners) {
-    const owners = getAssignedOwners(baseClient);
-    owners.forEach((ownerEmail) => {
-      const cleanOwner = String(ownerEmail || "").trim().toLowerCase();
-      if (!cleanOwner || cleanOwner === cleanPrimary) return;
-      map[cleanOwner] = [...(map[cleanOwner] || []), {
-        ...newEntry,
-        text: `[Synced from ${cleanPrimary || "teammate"}] ${newEntry.text}`
-      }];
-    });
-  }
-
-  return map;
-}
-
-function formatRemarkLogSummary(c, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
-  const eff = getEffectiveClientForLogin(c, targetEmail);
-  const logs = getScopedRemarkLogArray(c, targetEmail);
-  if (logs.length === 0) return eff.remark || "";
-  return logs.map(item => `[${fmtDateTime(item.at)}] ${item.text || ""}${item.by ? ` (${item.by})` : ""}`).join(" | ");
 }
 
 /* ============ PER-LOGIN APPROVALS & OVERRIDES (SUPABASE ONLY) ============ */
@@ -2531,17 +2486,10 @@ function getEffectiveClientForLogin(c, loginEmail = null) {
   if (!targetEmail) return c;
   const overrides = parseJsonObjectSafe(getLoginFieldOverrides(c, targetEmail));
   const approvedForThisLogin = isApprovedForLogin(c, targetEmail);
-  const scopedLog = getScopedRemarkLogArray(c, targetEmail);
-
-  const effective = {
-    ...c,
-    ...overrides,
-    remark: Object.prototype.hasOwnProperty.call(overrides, "remark") ? (overrides.remark ?? "") : "",
-    remark_log: { [targetEmail]: scopedLog },
-    approved: approvedForThisLogin,
-    _loginContext: targetEmail
-  };
-
+  const effective = { ...c, ...overrides, approved: approvedForThisLogin, _loginContext: targetEmail };
+  if (!Array.isArray(overrides.remark_log) || overrides.remark_log.length === 0) {
+    effective.remark_log = c.remark_log;
+  }
   if (overrides.done_stage && !overrides.todo_stage) {
     const mapped = todoForStage(overrides.done_stage);
     if (mapped) effective.todo_stage = mapped;
@@ -2556,9 +2504,7 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
   const baseClient = currentClients.find(x => String(x.id) === String(clientId)) || {};
   const dbApprovals = parseJsonObjectSafe(baseClient.user_approvals);
   const dbOverridesRoot = parseJsonObjectSafe(baseClient.user_overrides);
-  const existingOverrides = {
-    ...(dbOverridesRoot[email] && typeof dbOverridesRoot[email] === "object" ? dbOverridesRoot[email] : {})
-  };
+  const existingOverrides = { ...(dbOverridesRoot[email] && typeof dbOverridesRoot[email] === "object" ? dbOverridesRoot[email] : {}) };
 
   let nextApproved = isApprovedForLogin(baseClient, email);
   if (patchObj.approved === true) {
@@ -2570,44 +2516,11 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
     };
   }
 
-  let syncedLogMap = null;
-
   Object.keys(patchObj).forEach(k => {
-    if (k === "_isolateToLogin" || k === "_syncLogToOwners") return;
-    if (k === "remark_log") {
-      if (patchObj.remark_log && typeof patchObj.remark_log === "object" && !Array.isArray(patchObj.remark_log)) {
-        syncedLogMap = patchObj.remark_log;
-      } else {
-        const entries = Array.isArray(patchObj.remark_log)
-          ? patchObj.remark_log
-          : parseRemarkLog(patchObj.remark_log, email);
-        const latest = entries[entries.length - 1];
-        syncedLogMap = latest
-          ? buildSyncedRemarkLogMap(baseClient, email, latest, patchObj._syncLogToOwners !== false)
-          : { ...getAllRemarkLogMaps(baseClient), [email]: entries };
-      }
-      return;
-    }
     if (PER_LOGIN_OVERRIDABLE_FIELDS.has(k) || customColumnsMeta.some(col => (col.col_key || col.key) === k)) {
       existingOverrides[k] = patchObj[k];
     }
   });
-
-  if (syncedLogMap) {
-    Object.entries(syncedLogMap).forEach(([ownerEmail, logs]) => {
-      const cleanOwner = String(ownerEmail || "").trim().toLowerCase();
-      if (!cleanOwner) return;
-      const ownerOv = {
-        ...(dbOverridesRoot[cleanOwner] && typeof dbOverridesRoot[cleanOwner] === "object"
-          ? dbOverridesRoot[cleanOwner]
-          : {})
-      };
-      ownerOv.remark_log = { [cleanOwner]: logs };
-      dbOverridesRoot[cleanOwner] = ownerOv;
-    });
-    existingOverrides.remark_log = { [email]: syncedLogMap[email] || [] };
-  }
-
   dbOverridesRoot[email] = existingOverrides;
 
   const approverArray = [...new Set([...getApproversList(baseClient), ...(nextApproved ? [email] : [])])];
@@ -2619,15 +2532,9 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
     updated_at: new Date().toISOString()
   };
 
-  if (syncedLogMap) {
-    payload.remark_log = syncedLogMap;
-  }
-
-  const perLoginOnlyKeys = new Set(["remark", "remark_log"]);
   if (isAdminUser() && !patchObj._isolateToLogin) {
     Object.keys(patchObj).forEach(k => {
-      if (k === "_isolateToLogin" || k === "_syncLogToOwners" || perLoginOnlyKeys.has(k)) return;
-      payload[k] = patchObj[k];
+      if (k !== "_isolateToLogin") payload[k] = patchObj[k];
     });
   }
 
@@ -2638,21 +2545,16 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
 /* ============ DASHBOARD PREFERENCES (SUPABASE ONLY) ============ */
 async function fetchUserDashboardPreferences(user) {
   if (!user?.id) { customDashboardBlocks = []; pinnedTopStages = []; return; }
-  try {
-    const { data, error } = await supabaseClient
-      .from("user_dashboard_preferences")
-      .select("custom_blocks, pinned_stages")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (error) { customDashboardBlocks = []; pinnedTopStages = []; return; }
-    customDashboardBlocks = Array.isArray(data?.custom_blocks) ? data.custom_blocks : [];
-    pinnedTopStages = Array.isArray(data?.pinned_stages)
-      ? data.pinned_stages.map(s => String(s || "").trim()).filter(Boolean)
-      : [];
-  } catch {
-    customDashboardBlocks = [];
-    pinnedTopStages = [];
-  }
+  const { data, error } = await supabaseClient
+    .from("user_dashboard_preferences")
+    .select("custom_blocks, pinned_stages")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (error) { customDashboardBlocks = []; pinnedTopStages = []; return; }
+  customDashboardBlocks = Array.isArray(data?.custom_blocks) ? data.custom_blocks : [];
+  pinnedTopStages = Array.isArray(data?.pinned_stages)
+    ? data.pinned_stages.map(s => String(s || "").trim()).filter(Boolean)
+    : [];
 }
 
 async function persistUserDashboardPreferences(nextBlocks, nextPinned) {
@@ -2720,14 +2622,10 @@ function matchesCustomDashboardBlock(c, block, loginCtx = null) {
 async function getUserLoginValidUntil(user) {
   const email = String(user?.email || "").trim().toLowerCase();
   if (!email || isAdminEmail(email)) return null;
-  try {
-    const { data } = await supabaseClient.from("profiles").select("login_valid_until").eq("id", user.id).maybeSingle();
-    const val = data?.login_valid_until ? String(data.login_valid_until).slice(0, 10) : (supabaseLoginValidityByEmail[email] || null);
-    if (val) supabaseLoginValidityByEmail[email] = val;
-    return val;
-  } catch {
-    return supabaseLoginValidityByEmail[email] || null;
-  }
+  const { data } = await supabaseClient.from("profiles").select("login_valid_until").eq("id", user.id).maybeSingle();
+  const val = data?.login_valid_until ? String(data.login_valid_until).slice(0, 10) : (supabaseLoginValidityByEmail[email] || null);
+  if (val) supabaseLoginValidityByEmail[email] = val;
+  return val;
 }
 
 function isLoginDateExpired(validUntilStr) {
@@ -2752,20 +2650,17 @@ renewLoginBtn.addEventListener("click", async () => {
   const renewedDate = addDaysToIsoDate(30);
   renewLoginBtn.disabled = true;
   renewLoginBtn.textContent = "Renewing Login…";
-  try {
-    const { error } = await supabaseClient.from("profiles").update({ login_valid_until: renewedDate }).eq("email", email);
-    if (error) { toast("Failed to renew login: " + error.message, "error"); return; }
-    supabaseLoginValidityByEmail[email] = renewedDate;
-    const userToLogin = pendingRenewalUser;
-    pendingRenewalUser = null;
-    renewLoginBox.style.display = "none";
-    document.getElementById("loginError").textContent = "";
-    toast(`Login renewed until ${fmtDate(renewedDate)} ✓`, "success");
-    await showApp(userToLogin, true);
-  } finally {
-    renewLoginBtn.disabled = false;
-    renewLoginBtn.textContent = "🔄 Renew Login (Keep Same Password)";
-  }
+  const { error } = await supabaseClient.from("profiles").update({ login_valid_until: renewedDate }).eq("email", email);
+  renewLoginBtn.disabled = false;
+  renewLoginBtn.textContent = "🔄 Renew Login (Keep Same Password)";
+  if (error) { toast("Failed to renew login: " + error.message, "error"); return; }
+  supabaseLoginValidityByEmail[email] = renewedDate;
+  const userToLogin = pendingRenewalUser;
+  pendingRenewalUser = null;
+  renewLoginBox.style.display = "none";
+  document.getElementById("loginError").textContent = "";
+  toast(`Login renewed until ${fmtDate(renewedDate)} ✓`, "success");
+  await showApp(userToLogin, true);
 });
 
 /* ============ DYNAMIC CUSTOM COLUMNS ============ */
@@ -2850,12 +2745,8 @@ function setCustomColumnFormValues(clientObj) {
 }
 
 async function loadCustomClientColumns() {
-  try {
-    const { data, error } = await supabaseClient.from("custom_client_columns").select("col_key, col_label, col_type").order("created_at", { ascending: true });
-    customColumnsMeta = (!error && Array.isArray(data)) ? data : [];
-  } catch {
-    customColumnsMeta = [];
-  }
+  const { data, error } = await supabaseClient.from("custom_client_columns").select("col_key, col_label, col_type").order("created_at", { ascending: true });
+  customColumnsMeta = (!error && Array.isArray(data)) ? data : [];
   rebuildClientColumnsList();
 }
 
@@ -2880,17 +2771,13 @@ function getDefaultColumnKeys() { return ALL_CLIENT_COLUMNS.map(col => col.key);
 
 async function loadOwnerColumnPermissions() {
   ownerColumnPermissions = {};
-  try {
-    const { data, error } = await supabaseClient.from("owner_column_permissions").select("owner_email, allowed_columns");
-    if (error) { colPermTableMissing = true; return; }
-    colPermTableMissing = false;
-    (data || []).forEach(row => {
-      const email = String(row.owner_email || "").trim().toLowerCase();
-      if (email && Array.isArray(row.allowed_columns)) ownerColumnPermissions[email] = row.allowed_columns.map(String);
-    });
-  } catch {
-    colPermTableMissing = true;
-  }
+  const { data, error } = await supabaseClient.from("owner_column_permissions").select("owner_email, allowed_columns");
+  if (error) { colPermTableMissing = true; return; }
+  colPermTableMissing = false;
+  (data || []).forEach(row => {
+    const email = String(row.owner_email || "").trim().toLowerCase();
+    if (email && Array.isArray(row.allowed_columns)) ownerColumnPermissions[email] = row.allowed_columns.map(String);
+  });
 }
 
 function getAllowedColumnsForUser(email) {
@@ -3021,15 +2908,11 @@ function formatBottomRateDisplay(val) {
 function formatFeesAcceptedDisplay(val) { return formatBottomRateDisplay(val); }
 
 async function loadKnownUsers() {
-  try {
-    const { data, error } = await supabaseClient.from("profiles").select("email, role").order("email", { ascending: true });
-    if (error) { knownUsers = [{ email: ADMIN_EMAIL, role: "admin" }]; return; }
-    const rows = (data || []).map(r => ({ email: (r.email || "").trim().toLowerCase(), role: r.role || "salesperson" })).filter(r => r.email);
-    if (!rows.some(r => r.email === ADMIN_EMAIL.toLowerCase())) rows.unshift({ email: ADMIN_EMAIL, role: "admin" });
-    knownUsers = rows;
-  } catch {
-    knownUsers = [{ email: ADMIN_EMAIL, role: "admin" }];
-  }
+  const { data, error } = await supabaseClient.from("profiles").select("email, role").order("email", { ascending: true });
+  if (error) { knownUsers = [{ email: ADMIN_EMAIL, role: "admin" }]; return; }
+  const rows = (data || []).map(r => ({ email: (r.email || "").trim().toLowerCase(), role: r.role || "salesperson" })).filter(r => r.email);
+  if (!rows.some(r => r.email === ADMIN_EMAIL.toLowerCase())) rows.unshift({ email: ADMIN_EMAIL, role: "admin" });
+  knownUsers = rows;
 }
 
 function getSafeMapUrl(val) {
@@ -3189,25 +3072,11 @@ loginForm.addEventListener("submit", async (e) => {
   errEl.textContent = "";
   renewLoginBox.style.display = "none";
   pendingRenewalUser = null;
-  loginBtn.disabled = true;
-  loginBtn.textContent = "Signing in…";
-  try {
-    const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-    if (error) {
-      errEl.textContent = error.message;
-      return;
-    }
-    if (!data?.user) {
-      errEl.textContent = "Login succeeded without a user session.";
-      return;
-    }
-    await showApp(data.user, false);
-  } catch (err) {
-    errEl.textContent = err?.message || "Unexpected error while logging in.";
-  } finally {
-    loginBtn.disabled = false;
-    loginBtn.textContent = "Login";
-  }
+  loginBtn.disabled = true; loginBtn.textContent = "Signing in…";
+  const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+  loginBtn.disabled = false; loginBtn.textContent = "Login";
+  if (error) { errEl.textContent = error.message; return; }
+  await showApp(data.user, false);
 });
 
 document.getElementById("logoutBtn").addEventListener("click", async () => {
@@ -3238,29 +3107,18 @@ changePasswordForm.addEventListener("submit", async (e) => {
   if (newPassword.length < 6) { passwordModalError.textContent = "Password must be at least 6 characters."; return; }
   if (newPassword !== confirmPassword) { passwordModalError.textContent = "New passwords do not match."; return; }
   savePasswordBtn.disabled = true; savePasswordBtn.textContent = "Verifying…";
-  try {
-    const { error: verifyError } = await supabaseClient.auth.signInWithPassword({ email, password: currentPassword });
-    if (verifyError) { passwordModalError.textContent = "Current password is incorrect."; return; }
-    savePasswordBtn.textContent = "Updating…";
-    const { error: updateError } = await supabaseClient.auth.updateUser({ password: newPassword });
-    if (updateError) { passwordModalError.textContent = updateError.message; return; }
-    changePasswordModal.classList.remove("open");
-    toast("Password updated successfully ✓", "success");
-  } finally {
-    savePasswordBtn.disabled = false;
-    savePasswordBtn.textContent = "Update Password";
-  }
+  const { error: verifyError } = await supabaseClient.auth.signInWithPassword({ email, password: currentPassword });
+  if (verifyError) { savePasswordBtn.disabled = false; savePasswordBtn.textContent = "Update Password"; passwordModalError.textContent = "Current password is incorrect."; return; }
+  savePasswordBtn.textContent = "Updating…";
+  const { error: updateError } = await supabaseClient.auth.updateUser({ password: newPassword });
+  savePasswordBtn.disabled = false; savePasswordBtn.textContent = "Update Password";
+  if (updateError) { passwordModalError.textContent = updateError.message; return; }
+  changePasswordModal.classList.remove("open");
+  toast("Password updated successfully ✓", "success");
 });
 
 async function showApp(user, skipExpiryCheck = false) {
-  let profile = null;
-  try {
-    const res = await supabaseClient.from("profiles").select("role, login_valid_until").eq("id", user.id).maybeSingle();
-    profile = res?.data || null;
-  } catch {
-    profile = null;
-  }
-
+  const { data: profile } = await supabaseClient.from("profiles").select("role, login_valid_until").eq("id", user.id).maybeSingle();
   const resolvedRole = profile?.role || "salesperson";
   const isUserAdmin = isAdminEmail(user.email) || String(resolvedRole).trim().toLowerCase() === "admin";
 
@@ -3316,12 +3174,8 @@ async function showApp(user, skipExpiryCheck = false) {
 }
 
 (async () => {
-  try {
-    const { data: { session } } = await supabaseClient.auth.getSession();
-    if (session?.user) await showApp(session.user, false);
-  } catch (err) {
-    console.warn("Session restore skipped:", err);
-  }
+  const { data: { session } } = await supabaseClient.auth.getSession();
+  if (session?.user) await showApp(session.user, false);
 })();
 
 /* ============ TABS ============ */
@@ -3706,14 +3560,12 @@ async function saveInlineFieldEdit(id, colKey, loginCtx = null) {
   const inp = document.getElementById(`fInp-${domKey}`);
   if (!inp) return;
   const newVal = colKey === "followup_date" ? (inp.value || null) : inp.value.trim();
-  const patch = { [colKey]: newVal, _isolateToLogin: !isAdminUser(), _syncLogToOwners: true };
+  const eff = getEffectiveClientForLogin(c, targetEmail);
+  const patch = { [colKey]: newVal, _isolateToLogin: !isAdminUser() };
   if (colKey === "done_stage" && newVal && todoForStage(newVal)) patch.todo_stage = todoForStage(newVal);
-  const entry = {
-    text: `[${targetEmail}] ${colKey} updated to "${newVal ?? ""}"`,
-    by: currentUser?.email || targetEmail,
-    at: new Date().toISOString()
-  };
-  patch.remark_log = buildSyncedRemarkLogMap(c, targetEmail, entry, true);
+  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  nextLog.push({ text: `[${targetEmail}] ${colKey} updated to "${newVal ?? ""}"`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  patch.remark_log = nextLog;
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, patch);
   if (error) { toast("Failed to save: " + error.message, "error"); return; }
   editingFieldCell = null;
@@ -3737,28 +3589,17 @@ async function saveInlineRemarkEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
+  const eff = getEffectiveClientForLogin(c, targetEmail);
   const domKey = `${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   const inp = document.getElementById(`remarkInput-${domKey}`);
   if (!inp) return;
-
   const nextRemark = inp.value.trim();
-  const entry = {
-    text: nextRemark || "(remark cleared)",
-    by: currentUser?.email || targetEmail,
-    at: new Date().toISOString()
-  };
-
-  const syncedLogMap = buildSyncedRemarkLogMap(c, targetEmail, entry, true);
-
-  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
-    remark: nextRemark,
-    remark_log: syncedLogMap,
-    _isolateToLogin: true,
-    _syncLogToOwners: true
-  });
+  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  nextLog.push({ text: nextRemark || "(remark cleared)", by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { remark: nextRemark, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Failed to save remark: " + error.message, "error"); return; }
   editingRemarkRowId = null;
-  toast("Remark updated & synced across assigned logs ✓", "success");
+  toast("Remark updated ✓", "success");
   await refreshAll();
 }
 
@@ -3782,11 +3623,12 @@ async function saveInlineRateEdit(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const { editsUsed } = getPerLoginRateState(c, targetEmail);
+  const eff = getEffectiveClientForLogin(c, targetEmail);
   const inp = document.getElementById(`rateInput-${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`);
   if (!inp || inp.value.trim() === "" || Number(inp.value) < 0) return;
-  const entry = { text: `[${targetEmail}] Bottom Rate updated to ${Number(inp.value)}`, by: currentUser?.email || targetEmail, at: new Date().toISOString() };
-  const syncedLogMap = buildSyncedRemarkLogMap(c, targetEmail, entry, true);
-  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate: Number(inp.value), bottom_rate_edits_used: editsUsed + 1, bottom_rate_edit_requested: false, remark_log: syncedLogMap, _isolateToLogin: !isAdminUser(), _syncLogToOwners: true });
+  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  nextLog.push({ text: `[${targetEmail}] Bottom Rate updated to ${Number(inp.value)}`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate: Number(inp.value), bottom_rate_edits_used: editsUsed + 1, bottom_rate_edit_requested: false, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Failed: " + error.message, "error"); return; }
   editingRateRowId = null; await refreshAll();
 }
@@ -3795,9 +3637,10 @@ async function requestRateEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
-  const entry = { text: `[${targetEmail}] Requested Bottom Rate edit`, by: currentUser?.email || targetEmail, at: new Date().toISOString() };
-  const syncedLogMap = buildSyncedRemarkLogMap(c, targetEmail, entry, true);
-  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate_edit_requested: true, remark_log: syncedLogMap, _isolateToLogin: !isAdminUser(), _syncLogToOwners: true });
+  const eff = getEffectiveClientForLogin(c, targetEmail);
+  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  nextLog.push({ text: `[${targetEmail}] Requested Bottom Rate edit`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate_edit_requested: true, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Request failed: " + error.message, "error"); return; }
   toast("Bottom Rate edit requested ✓", "success");
   await refreshAll();
@@ -3809,15 +3652,14 @@ async function reassignRateEdit(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c || !targetEmail) return;
   const eff = getEffectiveClientForLogin(c, targetEmail);
-  const entry = { text: `[${currentUser?.email || "admin"}] Reassigned Bottom Rate edit for ${targetEmail}`, by: currentUser?.email || "admin", at: new Date().toISOString() };
-  const syncedLogMap = buildSyncedRemarkLogMap(c, targetEmail, entry, true);
+  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  nextLog.push({ text: `[${currentUser?.email || "admin"}] Reassigned Bottom Rate edit for ${targetEmail}`, by: currentUser?.email || "admin", at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
     bottom_rate_edits_used: 0,
     bottom_rate_edit_allowance: Math.max(1, parseInt(eff.bottom_rate_edit_allowance ?? 1, 10) || 1),
     bottom_rate_edit_requested: false,
-    remark_log: syncedLogMap,
-    _isolateToLogin: true,
-    _syncLogToOwners: true
+    remark_log: nextLog,
+    _isolateToLogin: true
   });
   if (error) { toast("Reassign failed: " + error.message, "error"); return; }
   editingRateRowId = null;
@@ -3845,11 +3687,12 @@ async function saveInlineFeesEdit(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const { editsUsed } = getPerLoginFeesState(c, targetEmail);
+  const eff = getEffectiveClientForLogin(c, targetEmail);
   const inp = document.getElementById(`feesInput-${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`);
   if (!inp || inp.value.trim() === "" || Number(inp.value) < 0) return;
-  const entry = { text: `[${targetEmail}] Fees Accepted updated to ${Number(inp.value)}`, by: currentUser?.email || targetEmail, at: new Date().toISOString() };
-  const syncedLogMap = buildSyncedRemarkLogMap(c, targetEmail, entry, true);
-  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted: Number(inp.value), fees_accepted_edits_used: editsUsed + 1, fees_accepted_edit_requested: false, remark_log: syncedLogMap, _isolateToLogin: !isAdminUser(), _syncLogToOwners: true });
+  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  nextLog.push({ text: `[${targetEmail}] Fees Accepted updated to ${Number(inp.value)}`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted: Number(inp.value), fees_accepted_edits_used: editsUsed + 1, fees_accepted_edit_requested: false, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Failed: " + error.message, "error"); return; }
   editingFeesRowId = null; await refreshAll();
 }
@@ -3858,9 +3701,10 @@ async function requestFeesEdit(id, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
-  const entry = { text: `[${targetEmail}] Requested Fees Accepted edit`, by: currentUser?.email || targetEmail, at: new Date().toISOString() };
-  const syncedLogMap = buildSyncedRemarkLogMap(c, targetEmail, entry, true);
-  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted_edit_requested: true, remark_log: syncedLogMap, _isolateToLogin: !isAdminUser(), _syncLogToOwners: true });
+  const eff = getEffectiveClientForLogin(c, targetEmail);
+  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  nextLog.push({ text: `[${targetEmail}] Requested Fees Accepted edit`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted_edit_requested: true, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Request failed: " + error.message, "error"); return; }
   toast("Fees Accepted edit requested ✓", "success");
   await refreshAll();
@@ -3872,15 +3716,14 @@ async function reassignFeesEdit(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c || !targetEmail) return;
   const eff = getEffectiveClientForLogin(c, targetEmail);
-  const entry = { text: `[${currentUser?.email || "admin"}] Reassigned Fees Accepted edit for ${targetEmail}`, by: currentUser?.email || "admin", at: new Date().toISOString() };
-  const syncedLogMap = buildSyncedRemarkLogMap(c, targetEmail, entry, true);
+  const nextLog = parseRemarkLog(eff.remark_log, targetEmail).slice();
+  nextLog.push({ text: `[${currentUser?.email || "admin"}] Reassigned Fees Accepted edit for ${targetEmail}`, by: currentUser?.email || "admin", at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
     fees_accepted_edits_used: 0,
     fees_accepted_edit_allowance: Math.max(1, parseInt(eff.fees_accepted_edit_allowance ?? 1, 10) || 1),
     fees_accepted_edit_requested: false,
-    remark_log: syncedLogMap,
-    _isolateToLogin: true,
-    _syncLogToOwners: true
+    remark_log: nextLog,
+    _isolateToLogin: true
   });
   if (error) { toast("Reassign failed: " + error.message, "error"); return; }
   editingFeesRowId = null;
@@ -3899,7 +3742,12 @@ function syncBulkAssignButton(filteredClients) {
 function renderRemarkLogHtml(c, loginCtx = null) {
   const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
   if (!canViewRestrictedColumn(c, "remark_log", targetEmail)) return `<span class="masked-val">—</span>`;
-  const logs = getScopedRemarkLogArray(c, targetEmail);
+  const eff = getEffectiveClientForLogin(c, targetEmail);
+  const rawObj = parseJsonObjectSafe(c.remark_log);
+  const scopedLog = (Array.isArray(rawObj[targetEmail]) && rawObj[targetEmail].length)
+    ? rawObj[targetEmail]
+    : (eff.remark_log ?? c.remark_log);
+  const logs = parseRemarkLog(scopedLog, targetEmail);
   if (!logs.length) return `<span style="color:#999;">—</span>`;
   return `<div class="remark-log-scroll">${logs.slice().reverse().map(i => `<div><b>${escapeHtml(fmtDateTime(i.at))}:</b> ${escapeHtml(i.text || "")}</div>`).join("")}</div>`;
 }
