@@ -2228,7 +2228,6 @@ const clientsTabHeading = document.getElementById("clientsTabHeading");
 const exportExcelBtn = document.getElementById("exportExcelBtn");
 const bulkAssignBtn = document.getElementById("bulkAssignBtn");
 const selectLeadTh = document.getElementById("selectLeadTh");
-const selectAllLeadsCb = document.getElementById("selectAllLeadsCb");
 const changePasswordModal = document.getElementById("changePasswordModal");
 const changePasswordForm = document.getElementById("changePasswordForm");
 const currentPasswordInput = document.getElementById("currentPasswordInput");
@@ -2242,12 +2241,9 @@ const ownerRow = document.getElementById("ownerRow");
 const formOwnersChecklist = document.getElementById("formOwnersChecklist");
 const formLoginValidUntil = document.getElementById("formLoginValidUntil");
 const reassignModal = document.getElementById("reassignModal");
-const reassignTitle = document.getElementById("reassignTitle");
-const reassignSub = document.getElementById("reassignSub");
 const reassignOwnersChecklist = document.getElementById("reassignOwnersChecklist");
 const reassignLoginValidUntil = document.getElementById("reassignLoginValidUntil");
 const reassignError = document.getElementById("reassignError");
-const cancelReassignBtn = document.getElementById("cancelReassignBtn");
 const confirmReassignBtn = document.getElementById("confirmReassignBtn");
 
 /* ============ UTILITIES ============ */
@@ -2432,7 +2428,7 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
   }
 
   Object.keys(patchObj).forEach(k => {
-    if (PER_LOGIN_OVERRIDABLE_FIELDS.has(k) || customColumnsMeta.some(col => col.col_key === k)) {
+    if (PER_LOGIN_OVERRIDABLE_FIELDS.has(k) || customColumnsMeta.some(col => (col.col_key || col.key) === k)) {
       existingOverrides[k] = patchObj[k];
     }
   });
@@ -2454,8 +2450,7 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
   }
 
   const { error } = await supabaseClient.from("clients").update(payload).eq("id", clientId);
-  if (error) return { error };
-  return { error: null };
+  return { error: error || null };
 }
 
 /* ============ DASHBOARD PREFERENCES (SUPABASE ONLY) ============ */
@@ -2586,7 +2581,6 @@ function sanitizeColumnKey(rawKey, fallbackLabel = "") {
   return /^[0-9]/.test(base) ? "c_" + base : base;
 }
 
-/* ============ SINGLE-SOURCE TABLE HEADER & CELL RENDERING ============ */
 function rebuildClientColumnsList() {
   const baseKeys = new Set(BASE_CLIENT_COLUMNS.map(c => c.key));
   const seen = new Set();
@@ -2611,7 +2605,6 @@ function rebuildClientColumnsList() {
     ...BASE_CLIENT_COLUMNS.slice(splitIdx)
   ];
 
-  // Rebuild main #clientsTable header directly from ALL_CLIENT_COLUMNS
   const admin = isAdminUser();
   theadRow.innerHTML =
     (admin
@@ -2625,126 +2618,6 @@ function rebuildClientColumnsList() {
   renderCustomColumnFormInputs();
 }
 
-function buildClientCellHtml(c, col, viewerEmail, admin) {
-  const eff = getEffectiveClientForLogin(c, viewerEmail);
-  const key = col.key;
-
-  if (key === "created_at") {
-    const v = getVisibleColumnValue(c, "created_at", "", viewerEmail);
-    return `<td data-col="created_at">${v === "—" ? `<span class="masked-val">—</span>` : fmtDate(eff.created_at)}</td>`;
-  }
-  if (key === "done_stage") {
-    const v = getVisibleColumnValue(c, "done_stage", "", viewerEmail);
-    const displayHtml = v === "—" ? `<span class="masked-val">—</span>` : escapeHtml(eff.done_stage || "");
-    return `<td data-col="done_stage" class="inline-edit-cell">${renderEditableFieldCell(c, "done_stage", displayHtml, viewerEmail)}</td>`;
-  }
-  if (key === "todo_stage") {
-    const todo = eff.todo_stage || todoForStage(eff.done_stage || "") || "";
-    return `<td data-col="todo_stage">${canViewRestrictedColumn(c, "todo_stage", viewerEmail) ? escapeHtml(todo) : `<span class="masked-val">—</span>`}</td>`;
-  }
-  if (key === "followup_date") {
-    const overdue = eff.followup_date && new Date(eff.followup_date) < daysAgo(2);
-    const v = getVisibleColumnValue(c, "followup_date", "", viewerEmail);
-    const displayHtml = v === "—" ? `<span class="masked-val">—</span>` : fmtDate(eff.followup_date);
-    return `<td data-col="followup_date" class="inline-edit-cell ${overdue ? "overdue" : ""}">${renderEditableFieldCell(c, "followup_date", displayHtml, viewerEmail)}</td>`;
-  }
-  if (key === "client_location" || key === "project_location") {
-    return `<td data-col="${escapeHtml(key)}">${formatMapLocationCell(getVisibleColumnValue(c, key, "", viewerEmail))}</td>`;
-  }
-  if (key === "client_name" || key === "project_name") {
-    return `<td data-col="${escapeHtml(key)}">${escapeHtml(eff[key] || "")}</td>`;
-  }
-  if (key === "bottom_rate") {
-    return `<td data-col="bottom_rate" class="rate-cell">${renderBottomRateCell(c, admin, viewerEmail)}</td>`;
-  }
-  if (key === "fees_accepted") {
-    return `<td data-col="fees_accepted" class="rate-cell">${renderFeesAcceptedCell(c, admin, viewerEmail)}</td>`;
-  }
-  if (key === "remark") {
-    return `<td data-col="remark" class="remark-cell">${renderRemarkCell(c, viewerEmail)}</td>`;
-  }
-  if (key === "remark_log") {
-    return `<td data-col="remark_log" class="remark-log-cell">${renderRemarkLogHtml(c, viewerEmail)}</td>`;
-  }
-  if (key === "assigned_to") {
-    return `<td data-col="assigned_to">${escapeHtml(formatOwnersDisplay(c))}</td>`;
-  }
-  if (key === "approved") {
-    return `<td data-col="approved">${renderStatusBadge(c, viewerEmail)}</td>`;
-  }
-  if (key === "actions") {
-    const approvedForThisLogin = isApprovedForLogin(c, viewerEmail);
-    const notApproved = getRowStatusKey(c, viewerEmail) === "not_approved";
-    const phoneVal = getVisibleColumnValue(c, "phone", "", viewerEmail);
-    const emailVal = getVisibleColumnValue(c, "email", "", viewerEmail);
-    const otherVal = getVisibleColumnValue(c, "other_contact", "", viewerEmail);
-    const hasEmail = Boolean(emailVal && emailVal !== "—");
-    const hasPhone = Boolean((phoneVal && phoneVal !== "—") || (otherVal && otherVal !== "—"));
-    return `<td data-col="actions" class="action-cell">
-      ${!approvedForThisLogin ? `<button class="approve-btn" data-id="${c.id}" data-ctx="${escapeHtml(viewerEmail)}">✅ Approve</button>` : ""}
-      ${!approvedForThisLogin && !notApproved ? `<button class="not-approve-btn" data-id="${c.id}" data-ctx="${escapeHtml(viewerEmail)}">🚫 Not Approved</button>` : ""}
-      ${admin ? `<button class="reassign-btn" data-id="${c.id}">↪ Owners</button><button class="copy-btn" data-id="${c.id}">📋 Copy</button><button class="edit-btn" data-id="${c.id}">✏ Edit</button><button class="delete-btn" data-id="${c.id}">🗑 Delete</button>` : ""}
-      ${hasEmail ? `<button class="email-btn" data-id="${c.id}" data-ctx="${escapeHtml(viewerEmail)}">✉ Email</button>` : ""}
-      ${hasPhone ? `<button class="wa-btn" data-id="${c.id}" data-ctx="${escapeHtml(viewerEmail)}">💬 WA</button>` : ""}
-    </td>`;
-  }
-
-  // All standard text & custom dynamic columns
-  return `<td data-col="${escapeHtml(key)}">${formatPlainTextCell(getVisibleColumnValue(c, key, "", viewerEmail))}</td>`;
-}
-
-function buildClientRowHtml(c, loginCtx, admin) {
-  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
-  const approvedForThisLogin = isApprovedForLogin(c, viewerEmail);
-  const notApproved = getRowStatusKey(c, viewerEmail) === "not_approved";
-  const noResponse = getRowStatusKey(c, viewerEmail) === "no_response";
-  const rowClass = approvedForThisLogin
-    ? "approved-row"
-    : (notApproved ? "not-approved-row" : (noResponse ? "no-response-row" : ""));
-
-  const selCell = `<td data-col="select_lead" style="display:${admin ? "" : "none"};text-align:center;"><input type="checkbox" class="lead-select-cb" data-id="${c.id}" ${selectedLeadIds.has(String(c.id)) ? "checked" : ""} /></td>`;
-  const cells = ALL_CLIENT_COLUMNS.map(col => buildClientCellHtml(c, col, viewerEmail, admin)).join("");
-  return `<tr class="${rowClass}">${selCell}${cells}</tr>`;
-}
-
-function renderAdminSeparateLoginTables(allClients) {
-  const loginEmails = [...new Set([
-    ...knownUsers.map(u => u.email),
-    ...allClients.flatMap(c => getAssignedOwners(c)),
-    ...allClients.map(c => String(c.created_by || "").trim().toLowerCase()).filter(Boolean)
-  ])];
-
-  adminLoginTablesContainer.innerHTML = loginEmails.map((loginEmail, idx) => {
-    const loginRows = allClients.filter(c => {
-      if (isHiddenForLogin(c, loginEmail)) return false;
-      if (!showNoResponse && isRowAutoHidden(c, loginEmail)) return false;
-      const owners = getAssignedOwners(c);
-      return owners.length ? owners.includes(loginEmail) : String(c.created_by || "").trim().toLowerCase() === loginEmail;
-    });
-
-    const headerCells =
-      `<th data-col="select_lead" style="width:36px;text-align:center;">Sel</th>` +
-      ALL_CLIENT_COLUMNS.map(col => `<th data-col="${escapeHtml(col.key)}">${escapeHtml(col.label)}</th>`).join("");
-
-    return `<div class="login-table-section" id="loginTableSec-${idx}">
-      <div class="login-table-section-header">
-        <div class="login-table-section-title">👤 Login Table: ${escapeHtml(loginEmail)}</div>
-        <div class="login-table-section-meta">${loginRows.length} lead(s)</div>
-      </div>
-      <div class="table-wrap">
-        <table class="clients-data-table admin-per-login-table">
-          <thead><tr>${headerCells}</tr></thead>
-          <tbody>${loginRows.length
-            ? loginRows.map(c => buildClientRowHtml(c, loginEmail, true)).join("")
-            : `<tr><td colspan="${ALL_CLIENT_COLUMNS.length + 1}" class="empty-row">No leads</td></tr>`}</tbody>
-        </table>
-      </div>
-    </div>`;
-  }).join("");
-
-  bindTableRowEvents(adminLoginTablesContainer, getFilteredClients());
-}
-
 function renderCustomColumnFormInputs() {
   const sec = document.getElementById("customColumnsFormSection");
   const grid = document.getElementById("customColumnsFormGrid");
@@ -2752,9 +2625,12 @@ function renderCustomColumnFormInputs() {
   if (!customColumnsMeta.length) { sec.style.display = "none"; grid.innerHTML = ""; return; }
   sec.style.display = "block";
   grid.innerHTML = customColumnsMeta.map(col => {
-    const inputType = col.col_type === "number" || col.col_type === "integer" ? "number" : (col.col_type === "date" ? "date" : "text");
-    const stepAttr = col.col_type === "number" ? ' step="0.01"' : "";
-    return `<label class="form-field">${escapeHtml(col.col_label)}<input type="${inputType}"${stepAttr} class="custom-col-form-input" data-col-key="${escapeHtml(col.col_key)}" data-col-type="${escapeHtml(col.col_type || "text")}" /></label>`;
+    const key = sanitizeColumnKey(col.col_key || col.key || "");
+    const label = col.col_label || col.label || key;
+    const type = col.col_type || "text";
+    const inputType = type === "number" || type === "integer" ? "number" : (type === "date" ? "date" : "text");
+    const stepAttr = type === "number" ? ' step="0.01"' : "";
+    return `<label class="form-field">${escapeHtml(label)}<input type="${inputType}"${stepAttr} class="custom-col-form-input" data-col-key="${escapeHtml(key)}" data-col-type="${escapeHtml(type)}" /></label>`;
   }).join("");
   syncAdminOnlyFormFields();
 }
@@ -2829,7 +2705,8 @@ function isColumnVisibleForCurrentUser(colKey, loginCtx = null) {
 
 function applyColumnVisibilityToTable() {
   const admin = isAdminUser();
-  if (selectLeadTh) selectLeadTh.style.display = admin ? "" : "none";
+  const selectLeadHeader = document.getElementById("selectLeadTh");
+  if (selectLeadHeader) selectLeadHeader.style.display = admin ? "" : "none";
   document.querySelectorAll("#clientsTable tbody td[data-col='select_lead']").forEach(td => { td.style.display = admin ? "" : "none"; });
   ALL_CLIENT_COLUMNS.forEach(col => {
     const show = isColumnVisibleForCurrentUser(col.key);
@@ -2977,21 +2854,15 @@ async function loadStageMap() {
     .eq("user_id", currentUser.id)
     .order("sort_order", { ascending: true });
 
-  if (error) {
-    toast("Failed to load user stages: " + error.message, "error");
-    return;
-  }
+  if (error) { toast("Failed to load user stages: " + error.message, "error"); return; }
 
-  // Fallback to shared/global rows if this user has no personal rows yet
   if (!data || data.length === 0) {
     const fallback = await supabaseClient
       .from("stage_map")
       .select("*")
       .is("user_id", null)
       .order("sort_order", { ascending: true });
-    if (!fallback.error && fallback.data && fallback.data.length > 0) {
-      data = fallback.data;
-    }
+    if (!fallback.error && fallback.data && fallback.data.length > 0) data = fallback.data;
   }
 
   stageMap = data || [];
@@ -3096,13 +2967,7 @@ document.getElementById("personalTodoForm").addEventListener("submit", async (e)
   const stage = document.getElementById("newTodoStage").value || null;
   const due_date = document.getElementById("newTodoDueDate").value || null;
   if (!title) return;
-  const { error } = await supabaseClient.from("user_todos").insert([{
-    user_id: currentUser.id,
-    title,
-    stage,
-    due_date,
-    completed: false
-  }]);
+  const { error } = await supabaseClient.from("user_todos").insert([{ user_id: currentUser.id, title, stage, due_date, completed: false }]);
   if (error) { toast("Failed to add to-do: " + error.message, "error"); return; }
   e.target.reset();
   toast("To-Do added ✓", "success");
@@ -3196,7 +3061,8 @@ async function showApp(user, skipExpiryCheck = false) {
   addClientTabBtn.style.display = admin ? "inline-block" : "none";
   colPermTabBtn.style.display = admin ? "inline-block" : "none";
   bulkAssignBtn.style.display = admin ? "inline-flex" : "none";
-  if (selectLeadTh) selectLeadTh.style.display = admin ? "" : "none";
+  const selectLeadHeader = document.getElementById("selectLeadTh");
+  if (selectLeadHeader) selectLeadHeader.style.display = admin ? "" : "none";
   ownerRow.style.display = admin ? "grid" : "none";
   if (mainClientsTableWrap) mainClientsTableWrap.style.display = admin ? "none" : "block";
   if (adminLoginTablesContainer) adminLoginTablesContainer.style.display = admin ? "flex" : "none";
@@ -3561,6 +3427,14 @@ function openFilterPopup(col, btn, loginCtx = null) {
 }
 
 theadRow.addEventListener("click", (e) => {
+  const cb = e.target.closest("#selectAllLeadsCb");
+  if (cb) {
+    const filtered = getFilteredClients();
+    if (cb.checked) filtered.forEach(c => selectedLeadIds.add(String(c.id)));
+    else selectedLeadIds.clear();
+    renderClients(currentClients);
+    return;
+  }
   const btn = e.target.closest(".filter-btn");
   if (!btn) return;
   e.stopPropagation();
@@ -3698,7 +3572,7 @@ async function saveInlineFeesEdit(id, loginCtx = null) {
   editingFeesRowId = null; await refreshAll();
 }
 
-/* ============ CLIENTS TABLE RENDER ============ */
+/* ============ CLIENTS TABLE RENDER (SINGLE SOURCE OF TRUTH) ============ */
 function syncBulkAssignButton(filteredClients) {
   if (!isAdminUser()) { bulkAssignBtn.style.display = "none"; return; }
   bulkAssignBtn.style.display = "inline-flex";
@@ -3730,62 +3604,82 @@ function renderStatusBadge(c, loginCtx = null) {
   return `<span style="color:#999;font-size:12px">Pending</span>`;
 }
 
-function buildClientRowHtml(c, loginCtx, admin) {
-  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+function buildClientCellHtml(c, col, viewerEmail, admin) {
   const eff = getEffectiveClientForLogin(c, viewerEmail);
-  const overdue = eff.followup_date && new Date(eff.followup_date) < daysAgo(2);
-  const stage = eff.done_stage || "";
-  const todo = eff.todo_stage || todoForStage(stage) || "";
-  const approvedForThisLogin = isApprovedForLogin(c, viewerEmail);
-  const notApproved = getRowStatusKey(c, viewerEmail) === "not_approved";
-  const noResponse = getRowStatusKey(c, viewerEmail) === "no_response";
-  const phoneVal = getVisibleColumnValue(c, "phone", "", viewerEmail);
-  const emailVal = getVisibleColumnValue(c, "email", "", viewerEmail);
-  const otherVal = getVisibleColumnValue(c, "other_contact", "", viewerEmail);
-  const hasEmail = Boolean(emailVal && emailVal !== "—");
-  const hasPhone = Boolean((phoneVal && phoneVal !== "—") || (otherVal && otherVal !== "—"));
-  const rowClass = approvedForThisLogin ? "approved-row" : (notApproved ? "not-approved-row" : (noResponse ? "no-response-row" : ""));
+  const key = col.key;
 
-  return `<tr class="${rowClass}">
-    <td data-col="select_lead" style="display:${admin ? "" : "none"};text-align:center;"><input type="checkbox" class="lead-select-cb" data-id="${c.id}" ${selectedLeadIds.has(String(c.id)) ? "checked" : ""} /></td>
-    <td data-col="created_at">${getVisibleColumnValue(c, "created_at", "", viewerEmail) === "—" ? `<span class="masked-val">—</span>` : fmtDate(eff.created_at)}</td>
-    <td data-col="done_stage" class="inline-edit-cell">${renderEditableFieldCell(c, "done_stage", getVisibleColumnValue(c, "done_stage", "", viewerEmail) === "—" ? `<span class="masked-val">—</span>` : escapeHtml(stage), viewerEmail)}</td>
-    <td data-col="todo_stage">${canViewRestrictedColumn(c, "todo_stage", viewerEmail) ? escapeHtml(todo) : `<span class="masked-val">—</span>`}</td>
-    <td data-col="followup_date" class="inline-edit-cell ${overdue ? "overdue" : ""}">${renderEditableFieldCell(c, "followup_date", getVisibleColumnValue(c, "followup_date", "", viewerEmail) === "—" ? `<span class="masked-val">—</span>` : fmtDate(eff.followup_date), viewerEmail)}</td>
-    <td data-col="company">${formatPlainTextCell(getVisibleColumnValue(c, "company", "", viewerEmail))}</td>
-    <td data-col="contact">${formatPlainTextCell(getVisibleColumnValue(c, "contact", "", viewerEmail))}</td>
-    <td data-col="phone">${formatPlainTextCell(phoneVal)}</td>
-    <td data-col="email">${formatPlainTextCell(emailVal)}</td>
-    <td data-col="client_name">${escapeHtml(eff.client_name || "")}</td>
-    <td data-col="client_location">${formatMapLocationCell(getVisibleColumnValue(c, "client_location", "", viewerEmail))}</td>
-    <td data-col="client_address">${formatPlainTextCell(getVisibleColumnValue(c, "client_address", "", viewerEmail))}</td>
-    <td data-col="project_id">${formatPlainTextCell(getVisibleColumnValue(c, "project_id", "", viewerEmail))}</td>
-    <td data-col="project_name">${escapeHtml(eff.project_name || "")}</td>
-    <td data-col="project_location">${formatMapLocationCell(getVisibleColumnValue(c, "project_location", "", viewerEmail))}</td>
-    <td data-col="project_address">${formatPlainTextCell(getVisibleColumnValue(c, "project_address", "", viewerEmail))}</td>
-    <td data-col="builder_name">${formatPlainTextCell(getVisibleColumnValue(c, "builder_name", "", viewerEmail))}</td>
-    <td data-col="architect">${formatPlainTextCell(getVisibleColumnValue(c, "architect", "", viewerEmail))}</td>
-    <td data-col="other_contact">${formatPlainTextCell(otherVal)}</td>
-    <td data-col="ad_door">${formatPlainTextCell(getVisibleColumnValue(c, "ad_door", "", viewerEmail))}</td>
-    <td data-col="lifts">${formatPlainTextCell(getVisibleColumnValue(c, "lifts", "", viewerEmail))}</td>
-    <td data-col="generators">${formatPlainTextCell(getVisibleColumnValue(c, "generators", "", viewerEmail))}</td>
-    <td data-col="tiles">${formatPlainTextCell(getVisibleColumnValue(c, "tiles", "", viewerEmail))}</td>
-    <td data-col="wooden_flooring">${formatPlainTextCell(getVisibleColumnValue(c, "wooden_flooring", "", viewerEmail))}</td>
-    ${customColumnsMeta.map(col => `<td data-col="${escapeHtml(col.key)}">${formatPlainTextCell(getVisibleColumnValue(c, col.key, "", viewerEmail))}</td>`).join("")}
-    <td data-col="bottom_rate" class="rate-cell">${renderBottomRateCell(c, admin, viewerEmail)}</td>
-    <td data-col="fees_accepted" class="rate-cell">${renderFeesAcceptedCell(c, admin, viewerEmail)}</td>
-    <td data-col="remark" class="remark-cell">${renderRemarkCell(c, viewerEmail)}</td>
-    <td data-col="remark_log" class="remark-log-cell">${renderRemarkLogHtml(c, viewerEmail)}</td>
-    <td data-col="assigned_to">${escapeHtml(formatOwnersDisplay(c))}</td>
-    <td data-col="approved">${renderStatusBadge(c, viewerEmail)}</td>
-    <td data-col="actions" class="action-cell">
+  if (key === "created_at") {
+    const v = getVisibleColumnValue(c, "created_at", "", viewerEmail);
+    return `<td data-col="created_at">${v === "—" ? `<span class="masked-val">—</span>` : fmtDate(eff.created_at)}</td>`;
+  }
+  if (key === "done_stage") {
+    const v = getVisibleColumnValue(c, "done_stage", "", viewerEmail);
+    const displayHtml = v === "—" ? `<span class="masked-val">—</span>` : escapeHtml(eff.done_stage || "");
+    return `<td data-col="done_stage" class="inline-edit-cell">${renderEditableFieldCell(c, "done_stage", displayHtml, viewerEmail)}</td>`;
+  }
+  if (key === "todo_stage") {
+    const todo = eff.todo_stage || todoForStage(eff.done_stage || "") || "";
+    return `<td data-col="todo_stage">${canViewRestrictedColumn(c, "todo_stage", viewerEmail) ? escapeHtml(todo) : `<span class="masked-val">—</span>`}</td>`;
+  }
+  if (key === "followup_date") {
+    const overdue = eff.followup_date && new Date(eff.followup_date) < daysAgo(2);
+    const v = getVisibleColumnValue(c, "followup_date", "", viewerEmail);
+    const displayHtml = v === "—" ? `<span class="masked-val">—</span>` : fmtDate(eff.followup_date);
+    return `<td data-col="followup_date" class="inline-edit-cell ${overdue ? "overdue" : ""}">${renderEditableFieldCell(c, "followup_date", displayHtml, viewerEmail)}</td>`;
+  }
+  if (key === "client_location" || key === "project_location") {
+    return `<td data-col="${escapeHtml(key)}">${formatMapLocationCell(getVisibleColumnValue(c, key, "", viewerEmail))}</td>`;
+  }
+  if (key === "client_name" || key === "project_name") {
+    return `<td data-col="${escapeHtml(key)}">${escapeHtml(eff[key] || "")}</td>`;
+  }
+  if (key === "bottom_rate") {
+    return `<td data-col="bottom_rate" class="rate-cell">${renderBottomRateCell(c, admin, viewerEmail)}</td>`;
+  }
+  if (key === "fees_accepted") {
+    return `<td data-col="fees_accepted" class="rate-cell">${renderFeesAcceptedCell(c, admin, viewerEmail)}</td>`;
+  }
+  if (key === "remark") {
+    return `<td data-col="remark" class="remark-cell">${renderRemarkCell(c, viewerEmail)}</td>`;
+  }
+  if (key === "remark_log") {
+    return `<td data-col="remark_log" class="remark-log-cell">${renderRemarkLogHtml(c, viewerEmail)}</td>`;
+  }
+  if (key === "assigned_to") {
+    return `<td data-col="assigned_to">${escapeHtml(formatOwnersDisplay(c))}</td>`;
+  }
+  if (key === "approved") {
+    return `<td data-col="approved">${renderStatusBadge(c, viewerEmail)}</td>`;
+  }
+  if (key === "actions") {
+    const approvedForThisLogin = isApprovedForLogin(c, viewerEmail);
+    const notApproved = getRowStatusKey(c, viewerEmail) === "not_approved";
+    const phoneVal = getVisibleColumnValue(c, "phone", "", viewerEmail);
+    const emailVal = getVisibleColumnValue(c, "email", "", viewerEmail);
+    const otherVal = getVisibleColumnValue(c, "other_contact", "", viewerEmail);
+    const hasEmail = Boolean(emailVal && emailVal !== "—");
+    const hasPhone = Boolean((phoneVal && phoneVal !== "—") || (otherVal && otherVal !== "—"));
+    return `<td data-col="actions" class="action-cell">
       ${!approvedForThisLogin ? `<button class="approve-btn" data-id="${c.id}" data-ctx="${escapeHtml(viewerEmail)}">✅ Approve</button>` : ""}
       ${!approvedForThisLogin && !notApproved ? `<button class="not-approve-btn" data-id="${c.id}" data-ctx="${escapeHtml(viewerEmail)}">🚫 Not Approved</button>` : ""}
       ${admin ? `<button class="reassign-btn" data-id="${c.id}">↪ Owners</button><button class="copy-btn" data-id="${c.id}">📋 Copy</button><button class="edit-btn" data-id="${c.id}">✏ Edit</button><button class="delete-btn" data-id="${c.id}">🗑 Delete</button>` : ""}
       ${hasEmail ? `<button class="email-btn" data-id="${c.id}" data-ctx="${escapeHtml(viewerEmail)}">✉ Email</button>` : ""}
       ${hasPhone ? `<button class="wa-btn" data-id="${c.id}" data-ctx="${escapeHtml(viewerEmail)}">💬 WA</button>` : ""}
-    </td>
-  </tr>`;
+    </td>`;
+  }
+
+  return `<td data-col="${escapeHtml(key)}">${formatPlainTextCell(getVisibleColumnValue(c, key, "", viewerEmail))}</td>`;
+}
+
+function buildClientRowHtml(c, loginCtx, admin) {
+  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const approvedForThisLogin = isApprovedForLogin(c, viewerEmail);
+  const notApproved = getRowStatusKey(c, viewerEmail) === "not_approved";
+  const noResponse = getRowStatusKey(c, viewerEmail) === "no_response";
+  const rowClass = approvedForThisLogin ? "approved-row" : (notApproved ? "not-approved-row" : (noResponse ? "no-response-row" : ""));
+  const selCell = `<td data-col="select_lead" style="display:${admin ? "" : "none"};text-align:center;"><input type="checkbox" class="lead-select-cb" data-id="${c.id}" ${selectedLeadIds.has(String(c.id)) ? "checked" : ""} /></td>`;
+  const cells = ALL_CLIENT_COLUMNS.map(col => buildClientCellHtml(c, col, viewerEmail, admin)).join("");
+  return `<tr class="${rowClass}">${selCell}${cells}</tr>`;
 }
 
 function bindTableRowEvents(root, filteredClients) {
@@ -3838,6 +3732,7 @@ function renderAdminSeparateLoginTables(allClients) {
     ...allClients.flatMap(c => getAssignedOwners(c)),
     ...allClients.map(c => String(c.created_by || "").trim().toLowerCase()).filter(Boolean)
   ])];
+
   adminLoginTablesContainer.innerHTML = loginEmails.map((loginEmail, idx) => {
     const loginRows = allClients.filter(c => {
       if (isHiddenForLogin(c, loginEmail)) return false;
@@ -3845,11 +3740,27 @@ function renderAdminSeparateLoginTables(allClients) {
       const owners = getAssignedOwners(c);
       return owners.length ? owners.includes(loginEmail) : String(c.created_by || "").trim().toLowerCase() === loginEmail;
     });
+
+    const headerCells =
+      `<th data-col="select_lead" style="width:36px;text-align:center;">Sel</th>` +
+      ALL_CLIENT_COLUMNS.map(col => `<th data-col="${escapeHtml(col.key)}">${escapeHtml(col.label)}</th>`).join("");
+
     return `<div class="login-table-section" id="loginTableSec-${idx}">
-      <div class="login-table-section-header"><div class="login-table-section-title">👤 Login Table: ${escapeHtml(loginEmail)}</div><div class="login-table-section-meta">${loginRows.length} lead(s)</div></div>
-      <div class="table-wrap"><table class="clients-data-table admin-per-login-table"><thead><tr><th style="width:36px;">Sel</th>${ALL_CLIENT_COLUMNS.map(col => `<th>${escapeHtml(col.label)}</th>`).join("")}</tr></thead><tbody>${loginRows.length ? loginRows.map(c => buildClientRowHtml(c, loginEmail, true)).join("") : `<tr><td colspan="${ALL_CLIENT_COLUMNS.length + 1}" class="empty-row">No leads</td></tr>`}</tbody></table></div>
+      <div class="login-table-section-header">
+        <div class="login-table-section-title">👤 Login Table: ${escapeHtml(loginEmail)}</div>
+        <div class="login-table-section-meta">${loginRows.length} lead(s)</div>
+      </div>
+      <div class="table-wrap">
+        <table class="clients-data-table admin-per-login-table">
+          <thead><tr>${headerCells}</tr></thead>
+          <tbody>${loginRows.length
+            ? loginRows.map(c => buildClientRowHtml(c, loginEmail, true)).join("")
+            : `<tr><td colspan="${ALL_CLIENT_COLUMNS.length + 1}" class="empty-row">No leads</td></tr>`}</tbody>
+        </table>
+      </div>
     </div>`;
   }).join("");
+
   bindTableRowEvents(adminLoginTablesContainer, getFilteredClients());
 }
 
@@ -3870,7 +3781,7 @@ function renderClients(allClients) {
   const tbody = document.querySelector("#clientsTable tbody");
   tbody.innerHTML = filtered.length
     ? filtered.map(c => buildClientRowHtml(c, viewerEmail, false)).join("")
-    : `<tr><td colspan="${ALL_CLIENT_COLUMNS.length}" class="empty-row">No clients match the current filters</td></tr>`;
+    : `<tr><td colspan="${ALL_CLIENT_COLUMNS.length + 1}" class="empty-row">No clients match the current filters</td></tr>`;
   applyColumnVisibilityToTable();
   bindTableRowEvents(tbody, filtered);
 }
