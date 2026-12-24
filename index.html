@@ -2285,6 +2285,55 @@ function addDaysToIsoDate(days) {
   d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+
+function captureScrollState() {
+  const sections = [...document.querySelectorAll(".login-table-section")].map((sec, idx) => {
+    const wrap = sec.querySelector(".table-wrap");
+    return {
+      id: sec.id || `sec-${idx}`,
+      idx,
+      wrapLeft: wrap ? wrap.scrollLeft : 0,
+      wrapTop: wrap ? wrap.scrollTop : 0
+    };
+  });
+  const standaloneWraps = [...document.querySelectorAll("#mainClientsTableWrap .table-wrap, .table-wrap")].map((el, idx) => ({
+    idx,
+    left: el.scrollLeft,
+    top: el.scrollTop
+  }));
+  return {
+    winX: window.scrollX,
+    winY: window.scrollY,
+    sections,
+    standaloneWraps
+  };
+}
+
+function restoreScrollState(state) {
+  if (!state) return;
+  const apply = () => {
+    (state.sections || []).forEach(({ id, idx, wrapLeft, wrapTop }) => {
+      const sec = document.getElementById(id) || document.querySelectorAll(".login-table-section")[idx];
+      const wrap = sec?.querySelector(".table-wrap");
+      if (wrap) {
+        wrap.scrollLeft = wrapLeft;
+        wrap.scrollTop = wrapTop;
+      }
+    });
+    const wraps = document.querySelectorAll(".table-wrap");
+    (state.standaloneWraps || []).forEach(({ idx, left, top }) => {
+      const el = wraps[idx];
+      if (el && el.scrollLeft !== left) el.scrollLeft = left;
+      if (el && el.scrollTop !== top) el.scrollTop = top;
+    });
+    window.scrollTo(state.winX, state.winY);
+  };
+  requestAnimationFrame(() => {
+    apply();
+    requestAnimationFrame(apply);
+  });
+}
+
 function getClientFollowupIsoDate(c) {
   if (!c || !c.followup_date) return "";
   const raw = String(c.followup_date).trim();
@@ -3268,6 +3317,7 @@ function getUserAccessibleClients(clients) {
 }
 
 async function refreshAll() {
+  const scrollState = captureScrollState();
   await fetchUserDashboardPreferences(currentUser);
   const rawClients = await fetchClients();
   currentClients = getUserAccessibleClients(rawClients);
@@ -3275,6 +3325,7 @@ async function refreshAll() {
   selectedLeadIds = new Set([...selectedLeadIds].filter(id => validIds.has(String(id))));
   renderClients(currentClients);
   renderDashboard(currentClients);
+  restoreScrollState(scrollState);
 }
 
 /* ============ DASHBOARD RENDER ============ */
