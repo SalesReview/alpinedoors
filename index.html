@@ -2285,6 +2285,9 @@ function addDaysToIsoDate(days) {
   d.setDate(d.getDate() + days);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+function normEmail(v) {
+  return String(v || "").trim().toLowerCase();
+}
 
 function captureScrollState() {
   const sections = [...document.querySelectorAll(".login-table-section")].map((sec, idx) => {
@@ -2369,14 +2372,14 @@ function isFollowupExpiredTodo(c, loginCtx = null) {
   return iso < getTodayIsoDate();
 }
 function isAdminUser() {
-  const email = (currentUser?.email || "").trim().toLowerCase();
+  const email = normEmail(currentUser?.email);
   return email === ADMIN_EMAIL.toLowerCase() || String(currentRole || "").trim().toLowerCase() === "admin";
 }
 function isAdminEmail(email) {
-  return String(email || "").trim().toLowerCase() === ADMIN_EMAIL.toLowerCase();
+  return normEmail(email) === ADMIN_EMAIL.toLowerCase();
 }
 function canInlineEditField(colKey, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   if (isAdminUser() || isAdminEmail(targetEmail)) {
     return colKey === "done_stage" || colKey === "followup_date" || colKey === "remark";
   }
@@ -2412,11 +2415,21 @@ function parseJsonObjectSafe(val) {
   return {};
 }
 
+function normalizeEmailKeyedObject(rawObj) {
+  const src = parseJsonObjectSafe(rawObj);
+  const out = {};
+  Object.entries(src).forEach(([k, v]) => {
+    const key = normEmail(k);
+    if (key) out[key] = v;
+  });
+  return out;
+}
+
 function dedupeRemarkEntries(entries) {
   const seen = new Set();
   return (Array.isArray(entries) ? entries : []).filter(item => {
     if (!item || typeof item !== "object") return false;
-    const key = `${String(item.at || "")}|${String(item.by || "").toLowerCase()}|${String(item.text || "")}`;
+    const key = `${String(item.at || "")}|${normEmail(item.by)}|${String(item.text || "")}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -2430,19 +2443,18 @@ function parseRemarkLog(rawLog, loginCtx = null) {
   }
   if (Array.isArray(parsed)) return dedupeRemarkEntries(parsed);
   if (parsed && typeof parsed === "object") {
-    const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+    const email = normEmail(loginCtx || currentUser?.email);
     if (!email) return [];
-    const matchedKey = Object.keys(parsed).find(k => String(k || "").trim().toLowerCase() === email);
-    const entries = matchedKey ? parsed[matchedKey] : [];
+    const normalized = normalizeEmailKeyedObject(parsed);
+    const entries = normalized[email];
     return dedupeRemarkEntries(entries);
   }
   return [];
 }
 
 function formatRemarkLogSummary(c, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
-  const rawObj = parseJsonObjectSafe(c.remark_log);
-  const logs = parseRemarkLog(rawObj, targetEmail);
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
+  const logs = parseRemarkLog(c.remark_log, targetEmail);
   if (logs.length === 0) return "";
   return logs.map(item => `[${fmtDateTime(item.at)}] ${item.text || ""}${item.by ? ` (${item.by})` : ""}`).join(" | ");
 }
@@ -2450,46 +2462,38 @@ function formatRemarkLogSummary(c, loginCtx = null) {
 /* ============ PER-LOGIN APPROVALS & OVERRIDES (SUPABASE ONLY) ============ */
 function getApproversList(c) {
   const approvers = new Set();
-  const dbApprovals = parseJsonObjectSafe(c.user_approvals);
+  const dbApprovals = normalizeEmailKeyedObject(c.user_approvals);
   Object.entries(dbApprovals).forEach(([email, info]) => {
-    const clean = String(email || "").trim().toLowerCase();
-    if (!clean) return;
-    if (info === true || (info && typeof info === "object" && info.approved === true)) approvers.add(clean);
+    if (!email) return;
+    if (info === true || (info && typeof info === "object" && info.approved === true)) approvers.add(email);
   });
   if (Array.isArray(c.approved_by_users)) {
     c.approved_by_users.forEach(e => {
-      const clean = String(e || "").trim().toLowerCase();
+      const clean = normEmail(e);
       if (clean) approvers.add(clean);
     });
   }
   if (approvers.size === 0 && c.approved === true && c.approved_by) {
-    const cleanBy = String(c.approved_by).trim().toLowerCase();
+    const cleanBy = normEmail(c.approved_by);
     if (cleanBy) approvers.add(cleanBy);
   }
   return [...approvers];
 }
 
 function isApprovedForLogin(c, loginEmail) {
-  const email = String(loginEmail || "").trim().toLowerCase();
+  const email = normEmail(loginEmail);
   return Boolean(email) && getApproversList(c).includes(email);
 }
 
-function getLoginFieldOverrides(c, loginEmail) {
-  const email = String(loginEmail || "").trim().toLowerCase();
-  if (!email) return {};
-  const dbOverridesRoot = parseJsonObjectSafe(c.user_overrides);
-  return (dbOverridesRoot[email] && typeof dbOverridesRoot[email] === "object") ? dbOverridesRoot[email] : {};
-}
-
 function getEffectiveClientForLogin(c, loginEmail = null) {
-  const targetEmail = String(loginEmail || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginEmail || currentUser?.email);
   if (!targetEmail) return c;
-  const dbOverridesRoot = parseJsonObjectSafe(c.user_overrides);
+  const dbOverridesRoot = normalizeEmailKeyedObject(c.user_overrides);
   const overrides = parseJsonObjectSafe(dbOverridesRoot[targetEmail]);
   const approvedForThisLogin = isApprovedForLogin(c, targetEmail);
   const effective = { ...c, ...overrides, approved: approvedForThisLogin, _loginContext: targetEmail };
 
-  const rawLogObj = parseJsonObjectSafe(c.remark_log);
+  const rawLogObj = normalizeEmailKeyedObject(c.remark_log);
   effective.remark_log = parseRemarkLog(rawLogObj, targetEmail);
 
   if (overrides.done_stage && !overrides.todo_stage) {
@@ -2500,14 +2504,14 @@ function getEffectiveClientForLogin(c, loginEmail = null) {
 }
 
 async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
-  const email = String(loginEmail || currentUser?.email || "").trim().toLowerCase();
+  const email = normEmail(loginEmail || currentUser?.email);
   if (!clientId || !email) return { error: { message: "Missing user session" } };
 
   const baseClient = currentClients.find(x => String(x.id) === String(clientId)) || {};
-  const dbApprovals = parseJsonObjectSafe(baseClient.user_approvals);
-  const dbOverridesRoot = parseJsonObjectSafe(baseClient.user_overrides);
+  const dbApprovals = normalizeEmailKeyedObject(baseClient.user_approvals);
+  const dbOverridesRoot = normalizeEmailKeyedObject(baseClient.user_overrides);
   const existingOverrides = { ...(dbOverridesRoot[email] && typeof dbOverridesRoot[email] === "object" ? dbOverridesRoot[email] : {}) };
-  const dbRemarkLogRoot = { ...parseJsonObjectSafe(baseClient.remark_log) };
+  const dbRemarkLogRoot = normalizeEmailKeyedObject(baseClient.remark_log);
 
   let nextApproved = isApprovedForLogin(baseClient, email);
   if (patchObj.approved === true) {
@@ -2547,8 +2551,28 @@ async function persistPerLoginLeadUpdate(clientId, loginEmail, patchObj) {
     });
   }
 
-  const { error } = await supabaseClient.from("clients").update(payload).eq("id", clientId);
-  return { error: error || null };
+  const { data, error } = await supabaseClient
+    .from("clients")
+    .update(payload)
+    .eq("id", clientId)
+    .select("*")
+    .maybeSingle();
+
+  if (!error) {
+    const idx = currentClients.findIndex(x => String(x.id) === String(clientId));
+    if (idx !== -1) {
+      currentClients[idx] = {
+        ...currentClients[idx],
+        ...(data || {}),
+        user_approvals: data?.user_approvals ?? dbApprovals,
+        user_overrides: data?.user_overrides ?? dbOverridesRoot,
+        remark_log: data?.remark_log ?? dbRemarkLogRoot,
+        approved_by_users: data?.approved_by_users ?? approverArray
+      };
+    }
+  }
+
+  return { data, error: error || null };
 }
 
 /* ============ DASHBOARD PREFERENCES (SUPABASE ONLY) ============ */
@@ -2629,7 +2653,7 @@ function matchesCustomDashboardBlock(c, block, loginCtx = null) {
 
 /* ============ LOGIN VALIDITY (SUPABASE ONLY) ============ */
 async function getUserLoginValidUntil(user) {
-  const email = String(user?.email || "").trim().toLowerCase();
+  const email = normEmail(user?.email);
   if (!email || isAdminEmail(email)) return null;
   const { data } = await supabaseClient.from("profiles").select("login_valid_until").eq("id", user.id).maybeSingle();
   const val = data?.login_valid_until ? String(data.login_valid_until).slice(0, 10) : (supabaseLoginValidityByEmail[email] || null);
@@ -2645,7 +2669,7 @@ function isLoginDateExpired(validUntilStr) {
 async function setOwnersLoginValidUntil(ownerEmails, validUntilDate) {
   const cleanDate = String(validUntilDate || "").trim().slice(0, 10);
   if (!cleanDate) return;
-  const targets = (ownerEmails || []).map(e => String(e || "").trim().toLowerCase()).filter(e => e && !isAdminEmail(e));
+  const targets = (ownerEmails || []).map(normEmail).filter(e => e && !isAdminEmail(e));
   for (const email of targets) {
     supabaseLoginValidityByEmail[email] = cleanDate;
     const { error } = await supabaseClient.from("profiles").update({ login_valid_until: cleanDate }).eq("email", email);
@@ -2655,7 +2679,7 @@ async function setOwnersLoginValidUntil(ownerEmails, validUntilDate) {
 
 renewLoginBtn.addEventListener("click", async () => {
   if (!pendingRenewalUser?.email) return;
-  const email = String(pendingRenewalUser.email).trim().toLowerCase();
+  const email = normEmail(pendingRenewalUser.email);
   const renewedDate = addDaysToIsoDate(30);
   renewLoginBtn.disabled = true;
   renewLoginBtn.textContent = "Renewing Login…";
@@ -2763,12 +2787,12 @@ async function loadCustomClientColumns() {
 function getAssignedOwners(c) {
   const list = [];
   if (Array.isArray(c.assigned_owners)) {
-    c.assigned_owners.forEach(e => { const clean = String(e || "").trim().toLowerCase(); if (clean && !list.includes(clean)) list.push(clean); });
+    c.assigned_owners.forEach(e => { const clean = normEmail(e); if (clean && !list.includes(clean)) list.push(clean); });
   } else if (typeof c.assigned_owners === "string" && c.assigned_owners.trim()) {
-    c.assigned_owners.split(",").forEach(part => { const clean = part.trim().toLowerCase(); if (clean && !list.includes(clean)) list.push(clean); });
+    c.assigned_owners.split(",").forEach(part => { const clean = normEmail(part); if (clean && !list.includes(clean)) list.push(clean); });
   }
   if (c.assigned_to) {
-    String(c.assigned_to).split(",").forEach(part => { const clean = part.trim().toLowerCase(); if (clean && !list.includes(clean)) list.push(clean); });
+    String(c.assigned_to).split(",").forEach(part => { const clean = normEmail(part); if (clean && !list.includes(clean)) list.push(clean); });
   }
   return list;
 }
@@ -2784,19 +2808,19 @@ async function loadOwnerColumnPermissions() {
   if (error) { colPermTableMissing = true; return; }
   colPermTableMissing = false;
   (data || []).forEach(row => {
-    const email = String(row.owner_email || "").trim().toLowerCase();
+    const email = normEmail(row.owner_email);
     if (email && Array.isArray(row.allowed_columns)) ownerColumnPermissions[email] = row.allowed_columns.map(String);
   });
 }
 
 function getAllowedColumnsForUser(email) {
-  const clean = String(email || "").trim().toLowerCase();
+  const clean = normEmail(email);
   if (clean === ADMIN_EMAIL.toLowerCase()) return getDefaultColumnKeys();
   return Array.isArray(ownerColumnPermissions[clean]) ? ownerColumnPermissions[clean] : getDefaultColumnKeys();
 }
 
 function isColumnVisibleForCurrentUser(colKey, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   if (isAdminEmail(targetEmail)) return true;
   return getAllowedColumnsForUser(targetEmail).includes(colKey);
 }
@@ -2815,7 +2839,7 @@ function applyColumnVisibilityToTable() {
 }
 
 function renderOwnerChecklist(containerEl, selectedEmails = []) {
-  const selSet = new Set((selectedEmails || []).map(e => String(e).trim().toLowerCase()));
+  const selSet = new Set((selectedEmails || []).map(normEmail));
   if (!knownUsers.length) { containerEl.innerHTML = `<div style="font-size:12px;color:#777;">No users found</div>`; return; }
   containerEl.innerHTML = knownUsers.map(u => `
     <label class="multi-owner-item">
@@ -2826,15 +2850,15 @@ function renderOwnerChecklist(containerEl, selectedEmails = []) {
 }
 
 function getCheckedOwnersFromContainer(containerEl) {
-  return [...containerEl.querySelectorAll('input[type="checkbox"]:checked')].map(cb => String(cb.value || "").trim().toLowerCase()).filter(Boolean);
+  return [...containerEl.querySelectorAll('input[type="checkbox"]:checked')].map(cb => normEmail(cb.value)).filter(Boolean);
 }
 
 function getHiddenForList(c) {
-  if (Array.isArray(c.hidden_for)) return c.hidden_for.map(e => String(e).trim().toLowerCase());
+  if (Array.isArray(c.hidden_for)) return c.hidden_for.map(normEmail);
   return [];
 }
 function isHiddenForLogin(c, loginEmail = null) {
-  const email = String(loginEmail || currentUser?.email || "").trim().toLowerCase();
+  const email = normEmail(loginEmail || currentUser?.email);
   return Boolean(email) && getHiddenForList(c).includes(email);
 }
 function isAutoExpiredNoResponse(c, loginCtx = null) {
@@ -2844,7 +2868,7 @@ function isAutoExpiredNoResponse(c, loginCtx = null) {
   return !Number.isNaN(t) && t < daysAgo(AUTO_HIDE_DAYS).getTime();
 }
 function getRowStatusKey(c, loginCtx = null) {
-  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(loginCtx || currentUser?.email);
   if (isAdminEmail(viewerEmail)) {
     if (getApproversList(c).length > 0) return "approved";
   } else if (isApprovedForLogin(c, viewerEmail)) {
@@ -2855,7 +2879,7 @@ function getRowStatusKey(c, loginCtx = null) {
   return "pending";
 }
 function getRowStatusLabel(c, loginCtx = null) {
-  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(loginCtx || currentUser?.email);
   const approvers = getApproversList(c);
   if (isAdminEmail(viewerEmail)) {
     if (approvers.length > 0) return `Approved by: ${approvers.join(", ")}`;
@@ -2870,7 +2894,7 @@ function getRowStatusLabel(c, loginCtx = null) {
 }
 function isRowAutoHidden(c, loginCtx = null) { return getRowStatusKey(c, loginCtx) === "no_response"; }
 function canViewRestrictedColumn(c, col, loginCtx = null) {
-  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(loginCtx || currentUser?.email);
   if (isAdminEmail(viewerEmail)) return true;
   if (!isColumnVisibleForCurrentUser(col, viewerEmail)) return false;
   if (ALWAYS_VISIBLE_BEFORE_APPROVAL_COLS.has(col)) return true;
@@ -2890,7 +2914,7 @@ function syncExportExcelState(rows) {
 }
 
 function getPerLoginRateState(c, loginCtx = null) {
-  const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const email = normEmail(loginCtx || currentUser?.email);
   const eff = getEffectiveClientForLogin(c, email);
   return {
     editsUsed: Math.max(0, parseInt(eff.bottom_rate_edits_used, 10) || 0),
@@ -2900,7 +2924,7 @@ function getPerLoginRateState(c, loginCtx = null) {
   };
 }
 function getPerLoginFeesState(c, loginCtx = null) {
-  const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const email = normEmail(loginCtx || currentUser?.email);
   const eff = getEffectiveClientForLogin(c, email);
   return {
     editsUsed: Math.max(0, parseInt(eff.fees_accepted_edits_used, 10) || 0),
@@ -2919,7 +2943,7 @@ function formatFeesAcceptedDisplay(val) { return formatBottomRateDisplay(val); }
 async function loadKnownUsers() {
   const { data, error } = await supabaseClient.from("profiles").select("email, role").order("email", { ascending: true });
   if (error) { knownUsers = [{ email: ADMIN_EMAIL, role: "admin" }]; return; }
-  const rows = (data || []).map(r => ({ email: (r.email || "").trim().toLowerCase(), role: r.role || "salesperson" })).filter(r => r.email);
+  const rows = (data || []).map(r => ({ email: normEmail(r.email), role: r.role || "salesperson" })).filter(r => r.email);
   if (!rows.some(r => r.email === ADMIN_EMAIL.toLowerCase())) rows.unshift({ email: ADMIN_EMAIL, role: "admin" });
   knownUsers = rows;
 }
@@ -3289,7 +3313,7 @@ function renderColumnPermissionsTab() {
 }
 
 async function saveOwnerColumnPermission(ownerEmail) {
-  const cleanEmail = String(ownerEmail || "").trim().toLowerCase();
+  const cleanEmail = normEmail(ownerEmail);
   const cols = [...document.querySelectorAll(`#columnPermissionsContainer .col-perm-cb[data-owner="${CSS.escape(cleanEmail)}"]:checked`)].map(cb => cb.dataset.col);
   ownerColumnPermissions[cleanEmail] = cols;
   const { error } = await supabaseClient.from("owner_column_permissions").upsert([{ owner_email: cleanEmail, allowed_columns: cols, updated_at: new Date().toISOString() }], { onConflict: "owner_email" });
@@ -3331,7 +3355,7 @@ async function fetchClients() {
 
 function getUserAccessibleClients(clients) {
   if (isAdminUser()) return clients;
-  const email = (currentUser?.email || "").trim().toLowerCase();
+  const email = normEmail(currentUser?.email);
   const seenIds = new Set();
   return clients.filter(c => {
     const idKey = String(c.id ?? "");
@@ -3340,7 +3364,7 @@ function getUserAccessibleClients(clients) {
     const owners = getAssignedOwners(c);
     const matches = owners.length > 0
       ? owners.includes(email)
-      : String(c.created_by || "").trim().toLowerCase() === email;
+      : normEmail(c.created_by) === email;
     if (!matches) return false;
     if (idKey) seenIds.add(idKey);
     return true;
@@ -3361,7 +3385,7 @@ async function refreshAll() {
 
 /* ============ DASHBOARD RENDER ============ */
 function renderDashboard(clients) {
-  const viewerEmail = (currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(currentUser?.email);
   const visible = clients.filter(c => !isHiddenForLogin(c, viewerEmail) && !isRowAutoHidden(c, viewerEmail));
   document.getElementById("todayBlockCount").textContent = String(visible.filter(c => isFollowupToday(c, viewerEmail)).length);
   document.getElementById("expiredTodoBlockCount").textContent = String(visible.filter(c => isFollowupExpiredTodo(c, viewerEmail)).length);
@@ -3468,7 +3492,7 @@ function getCellValueForFilter(c, col, loginCtx = null) {
 }
 
 function getBaseAccessibleClients(loginCtx = null) {
-  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(loginCtx || currentUser?.email);
   return currentClients.filter(c => {
     if (!isAdminEmail(viewerEmail) && isHiddenForLogin(c, viewerEmail)) return false;
     if (!showNoResponse && isRowAutoHidden(c, viewerEmail)) return false;
@@ -3482,7 +3506,7 @@ function getBaseAccessibleClients(loginCtx = null) {
 }
 
 function getFilteredClients(loginCtx = null) {
-  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(loginCtx || currentUser?.email);
   let list = getBaseAccessibleClients(viewerEmail);
   if (globalSearchTerm.trim()) {
     const q = globalSearchTerm.trim().toLowerCase();
@@ -3508,7 +3532,7 @@ function closeAllFilterPopups() {
 function openFilterPopup(col, btn, loginCtx = null) {
   closeAllFilterPopups();
   openFilterCol = col; btn.classList.add("active");
-  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(loginCtx || currentUser?.email);
   const sorted = [...new Set(getBaseAccessibleClients(viewerEmail).map(c => getCellValueForFilter(c, col, viewerEmail)))].sort();
   const currentSel = activeFilters[col] || new Set(sorted);
   const popup = document.createElement("div");
@@ -3553,7 +3577,7 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".filter-popup
 
 /* ============ INLINE EDITING ============ */
 function renderEditableFieldCell(c, colKey, displayHtml, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   const eff = getEffectiveClientForLogin(c, targetEmail);
   const allowed = canInlineEditField(colKey, targetEmail);
   const domKey = `${c.id}__${colKey}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
@@ -3570,18 +3594,17 @@ function renderEditableFieldCell(c, colKey, displayHtml, loginCtx = null) {
 }
 
 async function saveInlineFieldEdit(id, colKey, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const domKey = `${id}__${colKey}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   const inp = document.getElementById(`fInp-${domKey}`);
   if (!inp) return;
   const newVal = colKey === "followup_date" ? (inp.value || null) : inp.value.trim();
-  const eff = getEffectiveClientForLogin(c, targetEmail);
   const patch = { [colKey]: newVal, _isolateToLogin: !isAdminUser() };
   if (colKey === "done_stage" && newVal && todoForStage(newVal)) patch.todo_stage = todoForStage(newVal);
   const nextLog = parseRemarkLog(c.remark_log, targetEmail).slice();
-  nextLog.push({ text: `[${targetEmail}] ${colKey} updated to "${newVal ?? ""}"`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  nextLog.push({ text: `[${targetEmail}] ${colKey} updated to "${newVal ?? ""}"`, by: normEmail(currentUser?.email) || targetEmail, at: new Date().toISOString() });
   patch.remark_log = nextLog;
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, patch);
   if (error) { toast("Failed to save: " + error.message, "error"); return; }
@@ -3591,7 +3614,7 @@ async function saveInlineFieldEdit(id, colKey, loginCtx = null) {
 }
 
 function renderRemarkCell(c, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   const eff = getEffectiveClientForLogin(c, targetEmail);
   if (!canViewRestrictedColumn(c, "remark", targetEmail)) return `<span class="masked-val">—</span>`;
   const domKey = `${c.id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
@@ -3603,7 +3626,7 @@ function renderRemarkCell(c, loginCtx = null) {
 }
 
 async function saveInlineRemarkEdit(id, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const domKey = `${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
@@ -3611,7 +3634,7 @@ async function saveInlineRemarkEdit(id, loginCtx = null) {
   if (!inp) return;
   const nextRemark = inp.value.trim();
   const nextLog = parseRemarkLog(c.remark_log, targetEmail).slice();
-  nextLog.push({ text: nextRemark || "(remark cleared)", by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  nextLog.push({ text: nextRemark || "(remark cleared)", by: normEmail(currentUser?.email) || targetEmail, at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
     remark: nextRemark,
     remark_log: nextLog,
@@ -3624,7 +3647,7 @@ async function saveInlineRemarkEdit(id, loginCtx = null) {
 }
 
 function renderBottomRateCell(c, admin, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   if (!canViewRestrictedColumn(c, "bottom_rate", targetEmail)) return `<span class="masked-val">—</span>`;
   const domKey = `${c.id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   const { editsUsed, allowance, editRequested, value } = getPerLoginRateState(c, targetEmail);
@@ -3639,25 +3662,25 @@ function renderBottomRateCell(c, admin, loginCtx = null) {
 }
 
 async function saveInlineRateEdit(id, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const { editsUsed } = getPerLoginRateState(c, targetEmail);
   const inp = document.getElementById(`rateInput-${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`);
   if (!inp || inp.value.trim() === "" || Number(inp.value) < 0) return;
   const nextLog = parseRemarkLog(c.remark_log, targetEmail).slice();
-  nextLog.push({ text: `[${targetEmail}] Bottom Rate updated to ${Number(inp.value)}`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  nextLog.push({ text: `[${targetEmail}] Bottom Rate updated to ${Number(inp.value)}`, by: normEmail(currentUser?.email) || targetEmail, at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate: Number(inp.value), bottom_rate_edits_used: editsUsed + 1, bottom_rate_edit_requested: false, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Failed: " + error.message, "error"); return; }
   editingRateRowId = null; await refreshAll();
 }
 
 async function requestRateEdit(id, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const nextLog = parseRemarkLog(c.remark_log, targetEmail).slice();
-  nextLog.push({ text: `[${targetEmail}] Requested Bottom Rate edit`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  nextLog.push({ text: `[${targetEmail}] Requested Bottom Rate edit`, by: normEmail(currentUser?.email) || targetEmail, at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { bottom_rate_edit_requested: true, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Request failed: " + error.message, "error"); return; }
   toast("Bottom Rate edit requested ✓", "success");
@@ -3666,12 +3689,12 @@ async function requestRateEdit(id, loginCtx = null) {
 
 async function reassignRateEdit(id, loginCtx = null) {
   if (!isAdminUser()) return;
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c || !targetEmail) return;
   const eff = getEffectiveClientForLogin(c, targetEmail);
   const nextLog = parseRemarkLog(c.remark_log, targetEmail).slice();
-  nextLog.push({ text: `[${currentUser?.email || "admin"}] Reassigned Bottom Rate edit for ${targetEmail}`, by: currentUser?.email || "admin", at: new Date().toISOString() });
+  nextLog.push({ text: `[${normEmail(currentUser?.email) || "admin"}] Reassigned Bottom Rate edit for ${targetEmail}`, by: normEmail(currentUser?.email) || "admin", at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
     bottom_rate_edits_used: 0,
     bottom_rate_edit_allowance: Math.max(1, parseInt(eff.bottom_rate_edit_allowance ?? 1, 10) || 1),
@@ -3686,7 +3709,7 @@ async function reassignRateEdit(id, loginCtx = null) {
 }
 
 function renderFeesAcceptedCell(c, admin, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   if (!canViewRestrictedColumn(c, "fees_accepted", targetEmail)) return `<span class="masked-val">—</span>`;
   const domKey = `${c.id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`;
   const { editsUsed, allowance, editRequested, value } = getPerLoginFeesState(c, targetEmail);
@@ -3701,25 +3724,25 @@ function renderFeesAcceptedCell(c, admin, loginCtx = null) {
 }
 
 async function saveInlineFeesEdit(id, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const { editsUsed } = getPerLoginFeesState(c, targetEmail);
   const inp = document.getElementById(`feesInput-${id}__${targetEmail.replace(/[^a-z0-9]/g, "_")}`);
   if (!inp || inp.value.trim() === "" || Number(inp.value) < 0) return;
   const nextLog = parseRemarkLog(c.remark_log, targetEmail).slice();
-  nextLog.push({ text: `[${targetEmail}] Fees Accepted updated to ${Number(inp.value)}`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  nextLog.push({ text: `[${targetEmail}] Fees Accepted updated to ${Number(inp.value)}`, by: normEmail(currentUser?.email) || targetEmail, at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted: Number(inp.value), fees_accepted_edits_used: editsUsed + 1, fees_accepted_edit_requested: false, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Failed: " + error.message, "error"); return; }
   editingFeesRowId = null; await refreshAll();
 }
 
 async function requestFeesEdit(id, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c) return;
   const nextLog = parseRemarkLog(c.remark_log, targetEmail).slice();
-  nextLog.push({ text: `[${targetEmail}] Requested Fees Accepted edit`, by: currentUser?.email || targetEmail, at: new Date().toISOString() });
+  nextLog.push({ text: `[${targetEmail}] Requested Fees Accepted edit`, by: normEmail(currentUser?.email) || targetEmail, at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, { fees_accepted_edit_requested: true, remark_log: nextLog, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Request failed: " + error.message, "error"); return; }
   toast("Fees Accepted edit requested ✓", "success");
@@ -3728,12 +3751,12 @@ async function requestFeesEdit(id, loginCtx = null) {
 
 async function reassignFeesEdit(id, loginCtx = null) {
   if (!isAdminUser()) return;
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   const c = currentClients.find(x => String(x.id) === String(id));
   if (!c || !targetEmail) return;
   const eff = getEffectiveClientForLogin(c, targetEmail);
   const nextLog = parseRemarkLog(c.remark_log, targetEmail).slice();
-  nextLog.push({ text: `[${currentUser?.email || "admin"}] Reassigned Fees Accepted edit for ${targetEmail}`, by: currentUser?.email || "admin", at: new Date().toISOString() });
+  nextLog.push({ text: `[${normEmail(currentUser?.email) || "admin"}] Reassigned Fees Accepted edit for ${targetEmail}`, by: normEmail(currentUser?.email) || "admin", at: new Date().toISOString() });
   const { error } = await persistPerLoginLeadUpdate(id, targetEmail, {
     fees_accepted_edits_used: 0,
     fees_accepted_edit_allowance: Math.max(1, parseInt(eff.fees_accepted_edit_allowance ?? 1, 10) || 1),
@@ -3756,16 +3779,15 @@ function syncBulkAssignButton(filteredClients) {
 }
 
 function renderRemarkLogHtml(c, loginCtx = null) {
-  const targetEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const targetEmail = normEmail(loginCtx || currentUser?.email);
   if (!canViewRestrictedColumn(c, "remark_log", targetEmail)) return `<span class="masked-val">—</span>`;
-  const rawObj = parseJsonObjectSafe(c.remark_log);
-  const logs = parseRemarkLog(rawObj, targetEmail);
+  const logs = parseRemarkLog(c.remark_log, targetEmail);
   if (!logs.length) return `<span style="color:#999;">—</span>`;
   return `<div class="remark-log-scroll">${logs.slice().reverse().map(i => `<div><b>${escapeHtml(fmtDateTime(i.at))}:</b> ${escapeHtml(i.text || "")}</div>`).join("")}</div>`;
 }
 
 function renderStatusBadge(c, loginCtx = null) {
-  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(loginCtx || currentUser?.email);
   const statusKey = getRowStatusKey(c, viewerEmail);
   const approvers = getApproversList(c);
   if (isAdminEmail(viewerEmail)) {
@@ -3848,7 +3870,7 @@ function buildClientCellHtml(c, col, viewerEmail, admin) {
 }
 
 function buildClientRowHtml(c, loginCtx, admin) {
-  const viewerEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(loginCtx || currentUser?.email);
   const approvedForThisLogin = isApprovedForLogin(c, viewerEmail);
   const notApproved = getRowStatusKey(c, viewerEmail) === "not_approved";
   const noResponse = getRowStatusKey(c, viewerEmail) === "no_response";
@@ -3865,7 +3887,7 @@ function bindTableRowEvents(root, filteredClients) {
     syncBulkAssignButton(filteredClients);
   }));
   root.querySelectorAll(".inline-field-edit-btn").forEach(b => b.addEventListener("click", () => {
-    const email = String(b.dataset.ctx || currentUser?.email || "").trim().toLowerCase();
+    const email = normEmail(b.dataset.ctx || currentUser?.email);
     const domKey = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`;
     if (b.dataset.col === "remark") {
       editingRemarkRowId = domKey;
@@ -3879,7 +3901,7 @@ function bindTableRowEvents(root, filteredClients) {
   root.querySelectorAll(".inline-field-save").forEach(b => b.addEventListener("click", () => saveInlineFieldEdit(b.dataset.id, b.dataset.col, b.dataset.ctx)));
   root.querySelectorAll(".inline-field-cancel").forEach(b => b.addEventListener("click", () => { editingFieldCell = null; renderClients(currentClients); }));
   root.querySelectorAll(".remark-edit-btn").forEach(b => b.addEventListener("click", () => {
-    const email = String(b.dataset.ctx || currentUser?.email || "").trim().toLowerCase();
+    const email = normEmail(b.dataset.ctx || currentUser?.email);
     const domKey = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`;
     editingRemarkRowId = domKey;
     renderClients(currentClients, `#remarkInput-${CSS.escape(domKey)}`);
@@ -3887,7 +3909,7 @@ function bindTableRowEvents(root, filteredClients) {
   root.querySelectorAll(".remark-save-btn").forEach(b => b.addEventListener("click", () => saveInlineRemarkEdit(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".remark-cancel-btn").forEach(b => b.addEventListener("click", () => { editingRemarkRowId = null; renderClients(currentClients); }));
   root.querySelectorAll(".rate-edit-btn:not(.fees-edit-btn)").forEach(b => b.addEventListener("click", () => {
-    const email = String(b.dataset.ctx || currentUser?.email || "").trim().toLowerCase();
+    const email = normEmail(b.dataset.ctx || currentUser?.email);
     const domKey = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`;
     editingRateRowId = domKey;
     renderClients(currentClients, `#rateInput-${CSS.escape(domKey)}`);
@@ -3896,7 +3918,7 @@ function bindTableRowEvents(root, filteredClients) {
   root.querySelectorAll(".rate-cancel-btn:not(.fees-cancel-btn)").forEach(b => b.addEventListener("click", () => { editingRateRowId = null; renderClients(currentClients); }));
   root.querySelectorAll(".rate-req-btn:not(.fees-req-btn)").forEach(b => b.addEventListener("click", () => requestRateEdit(b.dataset.id, b.dataset.ctx)));
   root.querySelectorAll(".fees-edit-btn").forEach(b => b.addEventListener("click", () => {
-    const email = String(b.dataset.ctx || currentUser?.email || "").trim().toLowerCase();
+    const email = normEmail(b.dataset.ctx || currentUser?.email);
     const domKey = `${b.dataset.id}__${email.replace(/[^a-z0-9]/g, "_")}`;
     editingFeesRowId = domKey;
     renderClients(currentClients, `#feesInput-${CSS.escape(domKey)}`);
@@ -3920,9 +3942,9 @@ function bindTableRowEvents(root, filteredClients) {
 
 function renderAdminSeparateLoginTables(allClients) {
   const loginEmails = [...new Set([
-    ...knownUsers.map(u => String(u.email || "").trim().toLowerCase()),
+    ...knownUsers.map(u => normEmail(u.email)),
     ...allClients.flatMap(c => getAssignedOwners(c)),
-    ...allClients.map(c => String(c.created_by || "").trim().toLowerCase())
+    ...allClients.map(c => normEmail(c.created_by))
   ].filter(Boolean))];
 
   adminLoginTablesContainer.innerHTML = loginEmails.map((loginEmail, idx) => {
@@ -3935,7 +3957,7 @@ function renderAdminSeparateLoginTables(allClients) {
       const owners = getAssignedOwners(c);
       const matches = owners.length
         ? owners.includes(loginEmail)
-        : String(c.created_by || "").trim().toLowerCase() === loginEmail;
+        : normEmail(c.created_by) === loginEmail;
       if (!matches) return false;
       if (idKey) seenIds.add(idKey);
       return true;
@@ -3970,7 +3992,7 @@ function renderClients(allClients, focusSelector = null) {
   const filtered = getFilteredClients();
   syncExportExcelState(filtered);
   syncBulkAssignButton(filtered);
-  const viewerEmail = (currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(currentUser?.email);
   const accessibleTotal = allClients.filter(c => (admin || !isHiddenForLogin(c, viewerEmail)) && (showNoResponse || !isRowAutoHidden(c, viewerEmail))).length;
   resultCountEl.textContent = `${filtered.length} / ${accessibleTotal} rows`;
   if (admin) {
@@ -4000,7 +4022,7 @@ document.getElementById("clearFiltersBtn").addEventListener("click", () => {
 });
 
 async function approveClient(id, loginCtx = null) {
-  const actorEmail = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const actorEmail = normEmail(loginCtx || currentUser?.email);
   if (!confirm(`Approve this lead under login "${actorEmail}"?`)) return;
   const { error } = await persistPerLoginLeadUpdate(id, actorEmail, { approved: true, approved_at: new Date().toISOString(), approved_by: actorEmail, _isolateToLogin: !isAdminUser() });
   if (error) { toast("Approve failed: " + error.message, "error"); return; }
@@ -4009,7 +4031,7 @@ async function approveClient(id, loginCtx = null) {
 
 async function notApproveClient(id, loginCtx = null) {
   const c = currentClients.find(x => String(x.id) === String(id));
-  const email = String(loginCtx || currentUser?.email || "").trim().toLowerCase();
+  const email = normEmail(loginCtx || currentUser?.email);
   if (!c || !confirm("Mark this client as Not Approved?")) return;
   const updated = [...new Set([...getHiddenForList(c), email])];
   const { error } = await supabaseClient.from("clients").update({ hidden_for: updated }).eq("id", id);
@@ -4051,7 +4073,7 @@ async function copyClientToUser(id) {
   if (!c) return;
   const targetInput = prompt("Copy to email(s):", currentUser.email);
   if (!targetInput) return;
-  const targetEmails = targetInput.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+  const targetEmails = targetInput.split(",").map(normEmail).filter(Boolean);
   const { error } = await supabaseClient.from("clients").insert([{
     ...c, id: undefined, company: (c.company || "") + " (Copy)", approved: false, approved_by_users: [], user_approvals: {}, user_overrides: {}, remark_log: {},
     assigned_to: targetEmails[0], assigned_owners: targetEmails, created_by: currentUser.email, created_at: new Date().toISOString(), hidden_for: []
@@ -4063,7 +4085,7 @@ async function copyClientToUser(id) {
 exportExcelBtn.addEventListener("click", () => {
   const filtered = getFilteredClients();
   if (!filtered.length || filtered.some(c => getRowStatusKey(c) === "pending")) return;
-  const viewerEmail = (currentUser?.email || "").trim().toLowerCase();
+  const viewerEmail = normEmail(currentUser?.email);
   const rows = filtered.map(c => {
     const eff = getEffectiveClientForLogin(c, viewerEmail);
     return { "Date Added": fmtDate(eff.created_at), "Stage": eff.done_stage || "", "To-Do": eff.todo_stage || todoForStage(eff.done_stage) || "", "Client Name": eff.client_name || "", "Project Name": eff.project_name || "", "Status": getRowStatusLabel(c, viewerEmail) };
@@ -4136,7 +4158,7 @@ clientForm.addEventListener("submit", async (e) => {
   const id = document.getElementById("clientId").value;
   const stage = document.getElementById("doneStage").value;
   const selectedOwners = getCheckedOwnersFromContainer(formOwnersChecklist);
-  const finalOwners = selectedOwners.length ? selectedOwners : [currentUser.email.toLowerCase()];
+  const finalOwners = selectedOwners.length ? selectedOwners : [normEmail(currentUser.email)];
   const payload = {
     company: document.getElementById("companyName").value.trim(),
     contact: document.getElementById("contactPerson").value.trim(),
