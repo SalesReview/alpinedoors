@@ -2447,7 +2447,7 @@ let stageRequestsTableMissing = false;
 let personalTodos = [];
 let currentClients = [];
 let currentUser = null;
-let currentRole = "salesperson";
+let currentRole = "client";
 let knownUsers = [];
 let ownerColumnPermissions = {};
 let colPermTableMissing = false;
@@ -3339,7 +3339,7 @@ function formatFeesAcceptedDisplay(val) { return formatBottomRateDisplay(val); }
 async function loadKnownUsers() {
   const { data, error } = await supabaseClient.from("profiles").select("id, email, role").order("email", { ascending: true });
   if (error) { knownUsers = [{ id: currentUser?.id || null, email: ADMIN_EMAIL, role: "admin" }]; return; }
-  const rows = (data || []).map(r => ({ id: r.id || null, email: normEmail(r.email), role: r.role || "salesperson" })).filter(r => r.email);
+  const rows = (data || []).map(r => ({ id: r.id || null, email: normEmail(r.email), role: r.role || "client" })).filter(r => r.email);
   if (!rows.some(r => r.email === ADMIN_EMAIL.toLowerCase())) rows.unshift({ id: currentUser?.id || null, email: ADMIN_EMAIL, role: "admin" });
   knownUsers = rows;
 }
@@ -3828,7 +3828,7 @@ async function showApp(user, skipExpiryCheck = false) {
     passwordPermColumnMissing = false;
   }
   profile = profRes.data;
-  const resolvedRole = profile?.role || "salesperson";
+  const resolvedRole = profile?.role || "client";
   const isUserAdmin = isAdminEmail(user.email) || String(resolvedRole).trim().toLowerCase() === "admin";
 
   if (!isUserAdmin && !skipExpiryCheck) {
@@ -3986,7 +3986,7 @@ function renderColumnPermissionsTab() {
     return `
       <div class="col-perm-card" data-owner-card="${escapeHtml(u.email)}">
         <div class="col-perm-header">
-          <div class="col-perm-owner">👤 ${escapeHtml(u.email)} <span class="role-pill">${escapeHtml(u.role || "salesperson")}</span></div>
+          <div class="col-perm-owner">👤 ${escapeHtml(u.email)} <span class="role-pill">${escapeHtml(u.role || "client")}</span></div>
           <div class="col-perm-quick-actions">
             <button type="button" class="col-perm-mini-btn cp-select-all" data-owner="${escapeHtml(u.email)}">Select All</button>
             <button type="button" class="col-perm-mini-btn cp-clear-all" data-owner="${escapeHtml(u.email)}">Uncheck All</button>
