@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>SRM Doors — Sales CRM</title>
+<title>SRM — Sales CRM</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
@@ -1705,7 +1705,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 <div id="loginScreen" class="screen active">
   <div class="login-box">
-    <div class="brand">SRM <span>Doors</span></div>
+    <div class="brand">SRM <span></span></div>
     <p class="subtitle">Sales CRM Login</p>
     <form id="loginForm">
       <div class="login-field-group">
@@ -1728,7 +1728,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 <div id="appScreen" class="screen">
   <header class="app-header">
-    <h1>🚪 SRM <span>Doors</span> — Sales CRM</h1>
+    <h1>🚪 SRM <span></span> — Sales CRM</h1>
     <div class="user-info">
       <span id="userEmail"></span>
       <span id="userRole" class="badge">user</span>
@@ -1748,7 +1748,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   </nav>
 
   <section id="tab-dashboard" class="tab-panel active">
-    <h2>📈 SRM Doors — Sales Dashboard</h2>
+    <h2>📈 SRM  — Sales Dashboard</h2>
 
     <div class="dash-quick-blocks-wrap">
       <div class="dash-status-row">
@@ -1832,7 +1832,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
   <section id="tab-clients" class="tab-panel">
     <div class="clients-header">
-      <h2 id="clientsTabHeading">👥 SRM Doors — Clients</h2>
+      <h2 id="clientsTabHeading">👥 SRM  — Clients</h2>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <button id="bulkAssignBtn" type="button" class="bulk-assign-btn" style="display:none;" disabled>↪ Assign Selected Leads (0)</button>
         <button id="exportExcelBtn" class="export-btn" disabled title="Resolve all Pending rows before downloading Excel">📥 Download Excel (Pending Present)</button>
@@ -2474,7 +2474,7 @@ let pendingRenewalUser = null;
 let recentRemarkLogByClientId = {};
 
 const FALLBACK_WA_TPL =
-`*Greetings from SRM Doors!*
+`*Greetings from SRM !*
 
 *Client Name:* {client_name}
 *Site / Project:* {site_name}
@@ -2487,10 +2487,10 @@ const FALLBACK_WA_TPL =
 
 {notes}
 
-SRM Doors — Quality You Can Trust`;
+SRM  — Quality You Can Trust`;
 
 const FALLBACK_EMAIL_TPL =
-`Greetings from SRM Doors!
+`Greetings from SRM !
 
 Client Name: {client_name}
 Site / Project: {site_name}
@@ -2503,7 +2503,7 @@ Next Action: {todo}
 
 {notes}
 
-SRM Doors — Quality You Can Trust`;
+SRM  — Quality You Can Trust`;
 
 const DEFAULT_USER_STAGES = [
   { stage: "New Lead", todo: "Initial call & intro", grp: "active", sort_order: 10 },
@@ -3869,7 +3869,7 @@ async function showApp(user, skipExpiryCheck = false) {
   ownerRow.style.display = admin ? "grid" : "none";
   if (mainClientsTableWrap) mainClientsTableWrap.style.display = admin ? "none" : "block";
   if (adminLoginTablesContainer) adminLoginTablesContainer.style.display = admin ? "flex" : "none";
-  if (clientsTabHeading) clientsTabHeading.textContent = admin ? "👥 SRM Doors — Clients (Separate Table Per Login)" : "👥 SRM Doors — Clients";
+  if (clientsTabHeading) clientsTabHeading.textContent = admin ? "👥 SRM  — Clients (Separate Table Per Login)" : "👥 SRM  — Clients";
 
   await fetchUserDashboardPreferences(user);
   await loadKnownUsers();
@@ -4843,7 +4843,7 @@ function openEmail(id, loginCtx = null) {
   const to = canViewRestrictedColumn(eff, "email", loginCtx) ? (eff.email || "") : "";
   if (!to) { toast("No email available", "error"); return; }
   const body = fillTemplate(emailForStage(eff.done_stage), c, loginCtx);
-  const subject = `SRM Doors — ${eff.project_name || eff.company || "Update"} (${eff.done_stage || ""})`;
+  const subject = `SRM  — ${eff.project_name || eff.company || "Update"} (${eff.done_stage || ""})`;
   const url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   openExternalOrFallback(url, "Open Email Client", `To: ${to}\nSubject: ${subject}\n\n${body}`);
 }
@@ -4994,7 +4994,7 @@ exportExcelBtn.addEventListener("click", () => {
   const ws = XLSX.utils.json_to_sheet(data);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Clients");
-  XLSX.writeFile(wb, `SRM_Doors_Clients_${getTodayIsoDate()}.xlsx`);
+  XLSX.writeFile(wb, `SRM__Clients_${getTodayIsoDate()}.xlsx`);
   toast("Excel downloaded ✓", "success");
 });
 
