@@ -3257,6 +3257,10 @@ function isHiddenForLogin(c, loginEmail = null) {
   const email = normEmail(loginEmail || currentUser?.email);
   return Boolean(email) && getHiddenForList(c).includes(email);
 }
+function isNotApprovedForLogin(c, loginEmail = null) {
+  const email = normEmail(loginEmail || currentUser?.email);
+  return Boolean(email) && !isApprovedForLogin(c, email) && isHiddenForLogin(c, email);
+}  
 function isAutoExpiredNoResponse(c, loginCtx = null) {
   if (isApprovedForLogin(c, loginCtx || currentUser?.email)) return false;
   if (getHiddenForList(c).length > 0 || !c.created_at) return false;
@@ -4062,7 +4066,6 @@ function getUserAccessibleClients(clients) {
   return clients.filter(c => {
     const idKey = String(c.id ?? "");
     if (idKey && seenIds.has(idKey)) return false;
-    if (isHiddenForLogin(c, email)) return false;
     const owners = getAssignedOwners(c);
     const matches = owners.length > 0
       ? owners.includes(email)
@@ -4088,7 +4091,7 @@ async function refreshAll() {
 /* ============ DASHBOARD RENDER ============ */
 function renderDashboard(clients) {
   const viewerEmail = normEmail(currentUser?.email);
-  const visible = clients.filter(c => !isHiddenForLogin(c, viewerEmail) && !isRowAutoHidden(c, viewerEmail));
+  const visible = clients.filter(c => !isNotApprovedForLogin(c, viewerEmail) && !isRowAutoHidden(c, viewerEmail));
   document.getElementById("todayBlockCount").textContent = String(visible.filter(c => isFollowupToday(c, viewerEmail)).length);
   document.getElementById("expiredTodoBlockCount").textContent = String(visible.filter(c => isFollowupExpiredTodo(c, viewerEmail)).length);
 
@@ -4196,7 +4199,6 @@ function getCellValueForFilter(c, col, loginCtx = null) {
 function getBaseAccessibleClients(loginCtx = null) {
   const viewerEmail = normEmail(loginCtx || currentUser?.email);
   return currentClients.filter(c => {
-    if (!isAdminEmail(viewerEmail) && isHiddenForLogin(c, viewerEmail)) return false;
     if (!showNoResponse && isRowAutoHidden(c, viewerEmail)) return false;
     if (specialDashboardFilter === "today" && !isFollowupToday(c, viewerEmail)) return false;
     if (specialDashboardFilter === "expired_todo" && !isFollowupExpiredTodo(c, viewerEmail)) return false;
@@ -4264,7 +4266,11 @@ theadRow.addEventListener("click", (e) => {
   const cb = e.target.closest("#selectAllLeadsCb");
   if (cb) {
     const filtered = getFilteredClients();
-    if (cb.checked) filtered.forEach(c => selectedLeadIds.add(String(c.id)));
+    if (cb.checked) {
+  filtered
+    .filter(c => !isNotApprovedForLogin(c, currentUser?.email))
+    .forEach(c => selectedLeadIds.add(String(c.id)));
+}
     else selectedLeadIds.clear();
     renderClients(currentClients);
     return;
@@ -4507,6 +4513,19 @@ function renderStatusBadge(c, loginCtx = null) {
 function buildClientCellHtml(c, col, viewerEmail, admin) {
   const eff = getEffectiveClientForLogin(c, viewerEmail);
   const key = col.key;
+  const lockedNotApproved = isNotApprovedForLogin(c, viewerEmail);
+if (lockedNotApproved) {
+  if (key === "client_name" || key === "project_name") {
+    return `<td data-col="${escapeHtml(key)}">${escapeHtml(eff[key] || "")}</td>`;
+  }
+  if (key === "approved") {
+    return `<td data-col="approved">${renderStatusBadge(c, viewerEmail)}</td>`;
+  }
+  if (key === "actions") {
+    return `<td data-col="actions" class="action-cell"><span class="masked-val">—</span></td>`;
+  }
+  return `<td data-col="${escapeHtml(key)}"><span class="masked-val">—</span></td>`;
+}
 
   if (key === "created_at") {
     const v = getVisibleColumnValue(c, "created_at", "", viewerEmail);
@@ -4654,7 +4673,6 @@ function renderAdminSeparateLoginTables(allClients) {
     const loginRows = allClients.filter(c => {
       const idKey = String(c.id ?? "");
       if (idKey && seenIds.has(idKey)) return false;
-      if (isHiddenForLogin(c, loginEmail)) return false;
       if (!showNoResponse && isRowAutoHidden(c, loginEmail)) return false;
       const owners = getAssignedOwners(c);
       const matches = owners.length
@@ -4724,7 +4742,7 @@ function renderClients(allClients, focusSelector = null) {
   syncExportExcelState(filtered);
   syncBulkAssignButton(filtered);
   const viewerEmail = normEmail(currentUser?.email);
-  const accessibleTotal = allClients.filter(c => (admin || !isHiddenForLogin(c, viewerEmail)) && (showNoResponse || !isRowAutoHidden(c, viewerEmail))).length;
+  const accessibleTotal = allClients.filter(c => showNoResponse || !isRowAutoHidden(c, viewerEmail)).length;
   resultCountEl.textContent = `${filtered.length} / ${accessibleTotal} rows`;
   if (admin) {
     mainClientsTableWrap.style.display = "none"; adminLoginTablesContainer.style.display = "flex";
@@ -4981,8 +4999,20 @@ exportExcelBtn.addEventListener("click", () => {
   const data = rows.map(c => {
     const eff = getEffectiveClientForLogin(c);
     const out = {};
+    const lockedNotApproved = isNotApprovedForLogin(c, currentUser?.email);
+
     ALL_CLIENT_COLUMNS.forEach(col => {
       if (col.key === "actions") return;
+      if (lockedNotApproved) {
+        if (col.key === "client_name" || col.key === "project_name") {
+          out[col.label] = eff[col.key] ?? "";
+        } else if (col.key === "approved") {
+          out[col.label] = getRowStatusLabel(c);
+        } else {
+          out[col.label] = "—";
+        }
+        return;
+      }
       if (col.key === "approved") out[col.label] = getRowStatusLabel(c);
       else if (col.key === "assigned_to") out[col.label] = formatOwnersDisplay(c);
       else if (col.key === "remark_log") out[col.label] = formatRemarkLogSummary(c);
